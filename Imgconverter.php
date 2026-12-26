@@ -1604,260 +1604,6 @@ class Imgconverter {
 
         }
 
-        // Function hueToRgb as an anonymous function
-        $hueToRgb = function($p, $q, $t) {
-
-            if ($t < 0) $t += 1;
-
-            if ($t > 1) $t -= 1;
-
-            if ($t < 1/6) return $p + ($q - $p) * 6 * $t;
-
-            if ($t < 1/2) return $q;
-
-            if ($t < 2/3) return $p + ($q - $p) * (2/3 - $t) * 6;
-
-            return $p;
-
-        };
-
-        // Function hslToRgb as an anonymous function
-        $hslToRgb = function($h, $s, $l) use (&$hueToRgb) {
-
-            $h /= 360;
-            $s /= 100;
-            $l /= 100;
-
-            if ($s == 0) {
-
-                $r = $g = $b = $l * 255;
-            
-            } 
-            else {
-            
-                $q = $l < 0.5 ? $l * (1 + $s) : $l + $s - $l * $s;
-            
-                $p = 2 * $l - $q;
-
-            
-                $r = $hueToRgb($p, $q, $h + 1/3);
-            
-                $g = $hueToRgb($p, $q, $h);
-            
-                $b = $hueToRgb($p, $q, $h - 1/3);
-            
-            }
-
-            return [round($r * 255), round($g * 255), round($b * 255)];
-        
-        };
-
-        // Function hexToRgb as an anonymous function
-        $hexToRgb = function($hex) {
-
-            $hex = str_replace('#', '', $hex);
-
-            if (strlen($hex) == 3) {
-            
-                $r = hexdec( substr($hex, 0, 1) . substr($hex, 0, 1) );
-            
-                $g = hexdec( substr($hex, 1, 1) . substr($hex, 1, 1) );
-            
-                $b = hexdec( substr($hex, 2, 1) . substr($hex, 2, 1) );
-            
-            }
-            else {
-            
-                $r = hexdec( substr($hex, 0, 2) );
-            
-                $g = hexdec( substr($hex, 2, 2) );
-            
-                $b = hexdec( substr($hex, 4, 2) );
-            
-            }
-
-            return [$r, $g, $b];
-        
-        };
-
-        // Function cssColorToRgb as an anonymous function
-        $cssColorToRgb = function($color) use (&$hexToRgb, &$hslToRgb) {
-
-            // Remove spaces and convert to lowercase
-            $color = strtolower( trim($color) );
-
-            // Check if the color is a CSS color name
-            $cssColors = [
-                'aliceblue' => [240, 248, 255],
-                'antiquewhite' => [250, 235, 215],
-                'aqua' => [0, 255, 255],
-                'aquamarine' => [127, 255, 212],
-                'azure' => [240, 255, 255],
-                'beige' => [245, 245, 220],
-                'bisque' => [255, 228, 196],
-                'black' => [0, 0, 0],
-                'blanchedalmond' => [255, 235, 205],
-                'blue' => [0, 0, 255],
-                'blueviolet' => [138, 43, 226],
-                'brown' => [165, 42, 42],
-                'burlywood' => [222, 184, 135],
-                'cadetblue' => [95, 158, 160],
-                'chartreuse' => [127, 255, 0],
-                'chocolate' => [210, 105, 30],
-                'coral' => [255, 127, 80],
-                'cornflowerblue' => [100, 149, 237],
-                'cornsilk' => [255, 248, 220],
-                'crimson' => [220, 20, 60],
-                'cyan' => [0, 255, 255],
-                'darkblue' => [0, 0, 139],
-                'darkcyan' => [0, 139, 139],
-                'darkgoldenrod' => [184, 134, 11],
-                'darkgray' => [169, 169, 169],
-                'darkgreen' => [0, 100, 0],
-                'darkgrey' => [169, 169, 169],
-                'darkkhaki' => [189, 183, 107],
-                'darkmagenta' => [139, 0, 139],
-                'darkolivegreen' => [85, 107, 47],
-                'darkorange' => [255, 140, 0],
-                'darkorchid' => [153, 50, 204],
-                'darkred' => [139, 0, 0],
-                'darksalmon' => [233, 150, 122],
-                'darkseagreen' => [143, 188, 143],
-                'darkslateblue' => [72, 61, 139],
-                'darkslategray' => [47, 79, 79],
-                'darkslategrey' => [47, 79, 79],
-                'darkturquoise' => [0, 206, 209],
-                'darkviolet' => [148, 0, 211],
-                'deeppink' => [255, 20, 147],
-                'deepskyblue' => [0, 191, 255],
-                'dimgray' => [105, 105, 105],
-                'dimgrey' => [105, 105, 105],
-                'dodgerblue' => [30, 144, 255],
-                'firebrick' => [178, 34, 34],
-                'floralwhite' => [255, 250, 240],
-                'forestgreen' => [34, 139, 34],
-                'fuchsia' => [255, 0, 255],
-                'gainsboro' => [220, 220, 220],
-                'ghostwhite' => [248, 248, 255],
-                'gold' => [255, 215, 0],
-                'goldenrod' => [218, 165, 32],
-                'gray' => [128, 128, 128],
-                'green' => [0, 128, 0],
-                'greenyellow' => [173, 255, 47],
-                'grey' => [128, 128, 128],
-                'honeydew' => [240, 255, 240],
-                'hotpink' => [255, 105, 180],
-                'indianred' => [205, 92, 92],
-                'indigo' => [75, 0, 130],
-                'ivory' => [255, 255, 240],
-                'khaki' => [240, 230, 140],
-                'lavender' => [230, 230, 250],
-                'lavenderblush' => [255, 240, 245],
-                'lawngreen' => [124, 252, 0],
-                'lemonchiffon' => [255, 250, 205],
-                'lightblue' => [173, 216, 230],
-                'lightcoral' => [240, 128, 128],
-                'lightcyan' => [224, 255, 255],
-                'lightgoldenrodyellow' => [250, 250, 210],
-                'lightgray' => [211, 211, 211],
-                'lightgreen' => [144, 238, 144],
-                'lightgrey' => [211, 211, 211],
-                'lightpink' => [255, 182, 193],
-                'lightsalmon' => [255, 160, 122],
-                'lightseagreen' => [32, 178, 170],
-                'lightskyblue' => [135, 206, 250],
-                'lightslategray' => [119, 136, 153],
-                'lightslategrey' => [119, 136, 153],
-                'lightsteelblue' => [176, 196, 222],
-                'lightyellow' => [255, 255, 224],
-                'lime' => [0, 255, 0],
-                'limegreen' => [50, 205, 50],
-                'linen' => [250, 240, 230],
-                'magenta' => [255, 0, 255],
-                'maroon' => [128, 0, 0],
-                'mediumaquamarine' => [102, 205, 170],
-                'mediumblue' => [0, 0, 205],
-                'mediumorchid' => [186, 85, 211],
-                'mediumpurple' => [147, 112, 219],
-                'mediumseagreen' => [60, 179, 113],
-                'mediumslateblue' => [123, 104, 238],
-                'mediumspringgreen' => [0, 250, 154],
-                'mediumturquoise' => [72, 209, 204],
-                'mediumvioletred' => [199, 21, 133],
-                'midnightblue' => [25, 25, 112],
-                'mintcream' => [245, 255, 250],
-                'mistyrose' => [255, 228, 225],
-                'moccasin' => [255, 228, 181],
-                'navajowhite' => [255, 222, 173],
-                'navy' => [0, 0, 128],
-                'oldlace' => [253, 245, 230],
-                'olive' => [128, 128, 0],
-                'olivedrab' => [107, 142, 35],
-                'orange' => [255, 165, 0],
-                'orangered' => [255, 69, 0],
-                'orchid' => [218, 112, 214],
-                'palegoldenrod' => [238, 232, 170],
-                'palegreen' => [152, 251, 152],
-                'paleturquoise' => [175, 238, 238],
-                'palevioletred' => [219, 112, 147],
-                'papayawhip' => [255, 239, 213],
-                'peachpuff' => [255, 218, 185],
-                'peru' => [205, 133, 63],
-                'pink' => [255, 192, 203],
-                'plum' => [221, 160, 221],
-                'powderblue' => [176, 224, 230],
-                'purple' => [128, 0, 128],
-                'rebeccapurple' => [102, 51, 153],
-                'red' => [255, 0, 0],
-                'rosybrown' => [188, 143, 143],
-                'royalblue' => [65, 105, 225],
-                'saddlebrown' => [139, 69, 19],
-                'salmon' => [250, 128, 114],
-                'sandybrown' => [244, 164, 96],
-                'seagreen' => [46, 139, 87],
-                'seashell' => [255, 245, 238],
-                'sienna' => [160, 82, 45],
-                'silver' => [192, 192, 192],
-                'skyblue' => [135, 206, 235],
-                'slateblue' => [106, 90, 205],
-                'slategray' => [112, 128, 144],
-                'slategrey' => [112, 128, 144],
-                'snow' => [255, 250, 250],
-                'springgreen' => [0, 255, 127],
-                'steelblue' => [70, 130, 180],
-                'tan' => [210, 180, 140],
-                'teal' => [0, 128, 128],
-                'thistle' => [216, 191, 216],
-                'tomato' => [255, 99, 71],
-                'turquoise' => [64, 224, 208],
-                'violet' => [238, 130, 238],
-                'wheat' => [245, 222, 179],
-                'white' => [255, 255, 255],
-                'whitesmoke' => [245, 245, 245],
-                'yellow' => [255, 255, 0],
-                'yellowgreen' => [154, 205, 50],
-            ];
-
-            if ( isset($cssColors[$color]) )
-                return $cssColors[$color];
-
-            // Check if the color is hexadecimal
-            if ( preg_match('/^#([a-f0-9]{3}){1,2}$/i', $color) )
-                return $hexToRgb($color);
-
-            // Check if the color is RGB or RGBA
-            if ( preg_match('/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(,\s*[\d\.]+)?\s*\)$/i', $color, $matches) )
-                return [(int)$matches[1], (int)$matches[2], (int)$matches[3]];
-
-            // Check if the color is HSL or HSLA
-            if ( preg_match('/^hsla?\(\s*(\d+)\s*,\s*(\d+)%\s*,\s*(\d+)%\s*(,\s*[\d\.]+)?\s*\)$/i', $color, $matches) )
-                return $hslToRgb($matches[1], $matches[2], $matches[3]);
-
-            // If the color is not recognized, return black as default
-            return [0, 0, 0];
-
-        };
-
         // Executes the conversion to the desired format.
         if ( $this->library === 'imagick' && in_array( strtoupper($formatconversion[$format]), $imagickformats ) ) {
             
@@ -1894,7 +1640,7 @@ class Imgconverter {
                     
                     if ( $image->getImageAlphaChannel() || $formatconversion[$format] === 'pdf' ) {
 
-                        $background === '' ?: $background = $cssColorToRgb($background);
+                        $background === '' ?: $background = $this->cssColorToRgb($background);
 
                         $background === '' ?: $background = 'rgb(' . implode(',', $background) . ')';
 
@@ -1909,13 +1655,6 @@ class Imgconverter {
                             $background = $imPixel;
                         
                         }
-
-                        // Liberando memória.
-                        unset($cssColorToRgb);
-                        unset($hexToRgb);
-                        unset($hslToRgb);
-                        unset($hueToRgb);
-                        gc_collect_cycles();
                         
                         if ($background === '') {
 
@@ -2295,33 +2034,13 @@ class Imgconverter {
 
                 imagepalettetotruecolor($image);
 
-                $hasTransparencyTrueColor = function($image) {
-
-                    // Gets the pixel color at position (0, 0)
-                    $color = imagecolorat($image, 0, 0);
-
-                    // Extracts the alpha channel
-                    $alpha = ($color >> 24) & 0xFF;
-
-                    // Checks if the alpha channel is greater than 0 (transparent)
-                    return ($alpha > 0);
-
-                };
-
                 // Getting the predominant color in the image to define the background color.
                 // Although gif accepts transparency, it does not work with gd image, so transparency is removed.
-                if ( $hasTransparencyTrueColor($image) ) {
+                if ( $this->hasTransparencyTrueColor($image) ) {
 
                     if ($formatconversion[$format] === 'gif' || !in_array($formatconversion[$format], self::TRANSPARENT_FORMATS)) {
                        
-                        $background === '' ?: $background = $cssColorToRgb($background);
-
-                        // Liberando memória.
-                        unset($cssColorToRgb);
-                        unset($hexToRgb);
-                        unset($hslToRgb);
-                        unset($hueToRgb);
-                        gc_collect_cycles();
+                        $background === '' ?: $background = $this->cssColorToRgb($background);
 
                         if ($background === '') {
 
@@ -2752,7 +2471,278 @@ class Imgconverter {
 
     }
 
+    private function hueToRgb($p, $q, $t) {
+
+        if ($t < 0) $t += 1;
+
+        if ($t > 1) $t -= 1;
+
+        if ($t < 1/6) return $p + ($q - $p) * 6 * $t;
+
+        if ($t < 1/2) return $q;
+
+        if ($t < 2/3) return $p + ($q - $p) * (2/3 - $t) * 6;
+
+        return $p;
+
+    }
+
+    private function hslToRgb($h, $s, $l) {
+
+        $h /= 360;
+        $s /= 100;
+        $l /= 100;
+
+        if ($s == 0) {
+
+            $r = $g = $b = $l * 255;
+
+        }
+        else {
+
+            $q = $l < 0.5 ? $l * (1 + $s) : $l + $s - $l * $s;
+
+            $p = 2 * $l - $q;
+
+
+            $r = $this->hueToRgb($p, $q, $h + 1/3);
+
+            $g = $this->hueToRgb($p, $q, $h);
+
+            $b = $this->hueToRgb($p, $q, $h - 1/3);
+
+        }
+
+        return [round($r * 255), round($g * 255), round($b * 255)];
+
+    }
+
+    private function hexToRgb($hex) {
+
+        $hex = str_replace('#', '', $hex);
+
+        if (strlen($hex) == 3) {
+
+            $r = hexdec( substr($hex, 0, 1) . substr($hex, 0, 1) );
+
+            $g = hexdec( substr($hex, 1, 1) . substr($hex, 1, 1) );
+
+            $b = hexdec( substr($hex, 2, 1) . substr($hex, 2, 1) );
+
+        }
+        else {
+
+            $r = hexdec( substr($hex, 0, 2) );
+
+            $g = hexdec( substr($hex, 2, 2) );
+
+            $b = hexdec( substr($hex, 4, 2) );
+
+        }
+
+        return [$r, $g, $b];
+
+    }
+
+    private function cssColorToRgb($color) {
+
+        // Remove spaces and convert to lowercase
+        $color = strtolower( trim($color) );
+
+        // Check if the color is a CSS color name
+        $cssColors = [
+            'aliceblue' => [240, 248, 255],
+            'antiquewhite' => [250, 235, 215],
+            'aqua' => [0, 255, 255],
+            'aquamarine' => [127, 255, 212],
+            'azure' => [240, 255, 255],
+            'beige' => [245, 245, 220],
+            'bisque' => [255, 228, 196],
+            'black' => [0, 0, 0],
+            'blanchedalmond' => [255, 235, 205],
+            'blue' => [0, 0, 255],
+            'blueviolet' => [138, 43, 226],
+            'brown' => [165, 42, 42],
+            'burlywood' => [222, 184, 135],
+            'cadetblue' => [95, 158, 160],
+            'chartreuse' => [127, 255, 0],
+            'chocolate' => [210, 105, 30],
+            'coral' => [255, 127, 80],
+            'cornflowerblue' => [100, 149, 237],
+            'cornsilk' => [255, 248, 220],
+            'crimson' => [220, 20, 60],
+            'cyan' => [0, 255, 255],
+            'darkblue' => [0, 0, 139],
+            'darkcyan' => [0, 139, 139],
+            'darkgoldenrod' => [184, 134, 11],
+            'darkgray' => [169, 169, 169],
+            'darkgreen' => [0, 100, 0],
+            'darkgrey' => [169, 169, 169],
+            'darkkhaki' => [189, 183, 107],
+            'darkmagenta' => [139, 0, 139],
+            'darkolivegreen' => [85, 107, 47],
+            'darkorange' => [255, 140, 0],
+            'darkorchid' => [153, 50, 204],
+            'darkred' => [139, 0, 0],
+            'darksalmon' => [233, 150, 122],
+            'darkseagreen' => [143, 188, 143],
+            'darkslateblue' => [72, 61, 139],
+            'darkslategray' => [47, 79, 79],
+            'darkslategrey' => [47, 79, 79],
+            'darkturquoise' => [0, 206, 209],
+            'darkviolet' => [148, 0, 211],
+            'deeppink' => [255, 20, 147],
+            'deepskyblue' => [0, 191, 255],
+            'dimgray' => [105, 105, 105],
+            'dimgrey' => [105, 105, 105],
+            'dodgerblue' => [30, 144, 255],
+            'firebrick' => [178, 34, 34],
+            'floralwhite' => [255, 250, 240],
+            'forestgreen' => [34, 139, 34],
+            'fuchsia' => [255, 0, 255],
+            'gainsboro' => [220, 220, 220],
+            'ghostwhite' => [248, 248, 255],
+            'gold' => [255, 215, 0],
+            'goldenrod' => [218, 165, 32],
+            'gray' => [128, 128, 128],
+            'green' => [0, 128, 0],
+            'greenyellow' => [173, 255, 47],
+            'grey' => [128, 128, 128],
+            'honeydew' => [240, 255, 240],
+            'hotpink' => [255, 105, 180],
+            'indianred' => [205, 92, 92],
+            'indigo' => [75, 0, 130],
+            'ivory' => [255, 255, 240],
+            'khaki' => [240, 230, 140],
+            'lavender' => [230, 230, 250],
+            'lavenderblush' => [255, 240, 245],
+            'lawngreen' => [124, 252, 0],
+            'lemonchiffon' => [255, 250, 205],
+            'lightblue' => [173, 216, 230],
+            'lightcoral' => [240, 128, 128],
+            'lightcyan' => [224, 255, 255],
+            'lightgoldenrodyellow' => [250, 250, 210],
+            'lightgray' => [211, 211, 211],
+            'lightgreen' => [144, 238, 144],
+            'lightgrey' => [211, 211, 211],
+            'lightpink' => [255, 182, 193],
+            'lightsalmon' => [255, 160, 122],
+            'lightseagreen' => [32, 178, 170],
+            'lightskyblue' => [135, 206, 250],
+            'lightslategray' => [119, 136, 153],
+            'lightslategrey' => [119, 136, 153],
+            'lightsteelblue' => [176, 196, 222],
+            'lightyellow' => [255, 255, 224],
+            'lime' => [0, 255, 0],
+            'limegreen' => [50, 205, 50],
+            'linen' => [250, 240, 230],
+            'magenta' => [255, 0, 255],
+            'maroon' => [128, 0, 0],
+            'mediumaquamarine' => [102, 205, 170],
+            'mediumblue' => [0, 0, 205],
+            'mediumorchid' => [186, 85, 211],
+            'mediumpurple' => [147, 112, 219],
+            'mediumseagreen' => [60, 179, 113],
+            'mediumslateblue' => [123, 104, 238],
+            'mediumspringgreen' => [0, 250, 154],
+            'mediumturquoise' => [72, 209, 204],
+            'mediumvioletred' => [199, 21, 133],
+            'midnightblue' => [25, 25, 112],
+            'mintcream' => [245, 255, 250],
+            'mistyrose' => [255, 228, 225],
+            'moccasin' => [255, 228, 181],
+            'navajowhite' => [255, 222, 173],
+            'navy' => [0, 0, 128],
+            'oldlace' => [253, 245, 230],
+            'olive' => [128, 128, 0],
+            'olivedrab' => [107, 142, 35],
+            'orange' => [255, 165, 0],
+            'orangered' => [255, 69, 0],
+            'orchid' => [218, 112, 214],
+            'palegoldenrod' => [238, 232, 170],
+            'palegreen' => [152, 251, 152],
+            'paleturquoise' => [175, 238, 238],
+            'palevioletred' => [219, 112, 147],
+            'papayawhip' => [255, 239, 213],
+            'peachpuff' => [255, 218, 185],
+            'peru' => [205, 133, 63],
+            'pink' => [255, 192, 203],
+            'plum' => [221, 160, 221],
+            'powderblue' => [176, 224, 230],
+            'purple' => [128, 0, 128],
+            'rebeccapurple' => [102, 51, 153],
+            'red' => [255, 0, 0],
+            'rosybrown' => [188, 143, 143],
+            'royalblue' => [65, 105, 225],
+            'saddlebrown' => [139, 69, 19],
+            'salmon' => [250, 128, 114],
+            'sandybrown' => [244, 164, 96],
+            'seagreen' => [46, 139, 87],
+            'seashell' => [255, 245, 238],
+            'sienna' => [160, 82, 45],
+            'silver' => [192, 192, 192],
+            'skyblue' => [135, 206, 235],
+            'slateblue' => [106, 90, 205],
+            'slategray' => [112, 128, 144],
+            'slategrey' => [112, 128, 144],
+            'snow' => [255, 250, 250],
+            'springgreen' => [0, 255, 127],
+            'steelblue' => [70, 130, 180],
+            'tan' => [210, 180, 140],
+            'teal' => [0, 128, 128],
+            'thistle' => [216, 191, 216],
+            'tomato' => [255, 99, 71],
+            'turquoise' => [64, 224, 208],
+            'violet' => [238, 130, 238],
+            'wheat' => [245, 222, 179],
+            'white' => [255, 255, 255],
+            'whitesmoke' => [245, 245, 245],
+            'yellow' => [255, 255, 0],
+            'yellowgreen' => [154, 205, 50],
+        ];
+
+        if ( isset($cssColors[$color]) )
+            return $cssColors[$color];
+
+        // Check if the color is hexadecimal
+        if ( preg_match('/^#([a-f0-9]{3}){1,2}$/i', $color) )
+            return $this->hexToRgb($color);
+
+        // Check if the color is RGB or RGBA
+        if ( preg_match('/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(,\s*[\d\.]+)?\s*\)$/i', $color, $matches) )
+            return [(int)$matches[1], (int)$matches[2], (int)$matches[3]];
+
+        // Check if the color is HSL or HSLA
+        if ( preg_match('/^hsla?\(\s*(\d+)\s*,\s*(\d+)%\s*,\s*(\d+)%\s*(,\s*[\d\.]+)?\s*\)$/i', $color, $matches) )
+            return $this->hslToRgb($matches[1], $matches[2], $matches[3]);
+
+        // If the color is not recognized, return black as default
+        return [0, 0, 0];
+
+    }
+
+    private function hasTransparencyTrueColor($image) {
+
+        $width = imagesx($image);
+        $height = imagesy($image);
+
+        for ($y = 0; $y < $height; $y++) {
+
+            for ($x = 0; $x < $width; $x++) {
+
+                // Stops at the first pixel that is not fully opaque
+                if ((imagecolorat($image, $x, $y) >> 24) & 0x7F) return true;
+
+            }
+
+        }
+
+        return false;
+
+    }    
+
     public function getFilename() : ?array {
         return $this->filename;
     }
+
 }
