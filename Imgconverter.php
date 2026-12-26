@@ -850,9 +850,9 @@ class Imgconverter {
         null|string $format = null, 
         null|string $filename = null, 
         null|string|array $destination = null, 
-        int $quality = 100, 
-        bool $delete = false, 
-        string $background = ''
+        ?int $quality = null, 
+        ?bool $delete = null, 
+        ?string $background = null
     
     ): bool|array {
 
@@ -896,39 +896,22 @@ class Imgconverter {
 
         }
         
-        $params = array_filter(get_defined_vars(), fn($param) => is_string($param) && strpos($param, 'origin') === false && strpos($param, 'format') === false, ARRAY_FILTER_USE_KEY);
-        
-        foreach ($params as $key => $value) {
+        // Weak typing turns true into "1" and false into ""
+        if ($destination === '1' || $destination === '') {
 
-            if ( is_string($value) && $key !== 'filename' && $key !== 'background' ) {
+            // Restaura o estado original do Garbage Collection
+            if ( ! $gcWasEnabled ) gc_disable();
 
-                // ?? Pq "1" ou ""?
-                if ($value === "1" || $value === "") {
-
-                    // Restaura o estado original do Garbage Collection
-                    if ( ! $gcWasEnabled ) gc_disable();
-
-                    throw new InvalidArgumentException("The parameter \$$key must be of type string or null.");
-
-                }
-
-            }
-
-            if ( ! empty( $this->params[$key] ) ) {
-
-                $name = $key;
-
-                $$name = $this->params[$key];
-
-            }
+            throw new InvalidArgumentException("The parameter \$destination must be of type string, array or null.");
 
         }
-        // Liberando memória.
-        unset($params);
-        unset($key);
-        unset($value);
-        unset($name);
-        gc_collect_cycles();
+
+        // Priority: argument, then configuration, then default value
+        $filename    ??= $this->params['filename'] ?: null;
+        $destination ??= $this->params['destination'] ?: null;
+        $quality     ??= (int) ($this->params['quality'] ?? 100);
+        $delete      ??= (bool) $this->params['delete'];
+        $background  ??= $this->params['background'] ?: '';
         
         // Resetting the error message.
         foreach ($this->error as $index => $key) { $this->error[$index] = ''; }
