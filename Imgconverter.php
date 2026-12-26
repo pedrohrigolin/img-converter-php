@@ -564,7 +564,7 @@ class Imgconverter {
 
     ];
 
-    private const REGEX_SPACE_UNI = '/[\s\p{Z}]+/gu';
+    private const REGEX_SPACE_UNI = '/^[\s\p{Z}\p{Cc}\p{Cf}]+|[\s\p{Z}\p{Cc}\p{Cf}]+$/u';
 
     /**
      * __construct. It's possible to define some vars used in the convert function by passing an array as a parameter,
@@ -698,7 +698,7 @@ class Imgconverter {
 
     private function realpath( string $path ): string {
 
-        $path = preg_replace( self::REGEX_SPACE_UNI, '', $path );
+        $path = preg_replace( self::REGEX_SPACE_UNI, '', $path ) ?? $path;
 
         $os = strtoupper( substr( PHP_OS, 0, 3 ) );
 
@@ -1340,14 +1340,8 @@ class Imgconverter {
             // Checking if the destination directory includes the file name.
             if (strrpos($destination, '.' . $formatconversion[$format]) !== false) {
 
-                // If it does, gets the file name, saves it in a variable, and separates the directory from the file name.
-                $length = strlen($destination);
-                
-                strtoupper(substr(PHP_OS, 0, 3)) === 'WIN' ? $last = strrpos($destination, '\\') : $last = strrpos($destination, '/');
-                
-                $filename = substr($destination, $last + 1, $length);
-
-                $destination = substr($destination, 0, $last);
+                $filename = pathinfo($destination, PATHINFO_BASENAME);
+                $destination = pathinfo($destination, PATHINFO_DIRNAME);
 
             }
 
@@ -1374,17 +1368,7 @@ class Imgconverter {
 
             if ( $filename === null && is_string($origin) ) {
 
-                // If no name was specified, gets the original file name with the extension.
-                $length = strlen($origin);
-                
-                strtoupper(substr(PHP_OS, 0, 3)) === 'WIN' ? $last = strrpos($origin, '\\') : $last = strrpos($origin, '/');
-                
-                $filename = substr($origin, $last + 1, $length);
-
-                // Getting only the original file name, without the extension.
-                $last = strrpos($filename, '.');
-                
-                $filename = substr($filename, 0, $last);
+                $filename = pathinfo($origin, PATHINFO_FILENAME);
 
             }
             else if ($filename === null && is_array($origin)) {
@@ -2017,9 +2001,10 @@ class Imgconverter {
 
                         }
 
-                        // Liberando memória. 
-                        $imageResize->clear();
-                        $imageResize->destroy();
+                        if ( isset($imageResize) ) {
+                            $imageResize->clear();
+                            $imageResize->destroy();
+                        }
 
                         unset($imageResize);   
                         unset($width);
@@ -2446,7 +2431,12 @@ class Imgconverter {
 
                         $image = $newImage;
 
-                        imagedestroy($resizedImage);
+                        if ( isset($imageResize) ) {
+
+                            imagedestroy($resizedImage);
+
+                        }
+
                         imagedestroy($newImage);
                         unset($resizedImage);
                         unset($newImage);
@@ -2580,7 +2570,7 @@ class Imgconverter {
         else if ( file_exists($filename) ) { // Checks if the conversion was successful.
 
             // Deletes the original file.
-            if ($delete === true && is_string($origin)) {
+            if ($delete === true && is_string($origin) && realpath($origin) !== realpath($filename)) {
 
                 unlink($origin);
 
@@ -2762,7 +2752,7 @@ class Imgconverter {
 
     }
 
-    public function getFilename() : array {
+    public function getFilename() : ?array {
         return $this->filename;
     }
 }
