@@ -919,21 +919,23 @@ class Imgconverter {
         $this->filename = null;
 
         // Library detection
-        if ( $this->library === null ) {
+        $library = $this->library;
+
+        if ( $library === null ) {
 
             if ( extension_loaded('imagick') && extension_loaded('gd') ) {
 
-                $this->library = 'imagick';
+                $library = 'imagick';
 
             } 
             else if ( extension_loaded('imagick') ) {
 
-                $this->library = 'imagick';
+                $library = 'imagick';
 
             } 
             else if ( extension_loaded('gd') ) {
 
-                $this->library = 'gd';
+                $library = 'gd';
 
             } 
             else {
@@ -951,12 +953,12 @@ class Imgconverter {
 
             }
 
-            $this->error['libraryu'] = 'Used library: ' . ucfirst($this->library);
+            $this->error['libraryu'] = 'Used library: ' . ucfirst($library);
 
         } 
         else {
 
-            if ( $this->library === 'gd' && !extension_loaded('gd') ) {
+            if ( $library === 'gd' && !extension_loaded('gd') ) {
                 
                 $this->error['msg'] = 'Error message: GD Image library not available! Try to use Imagick library.';
                 
@@ -970,7 +972,7 @@ class Imgconverter {
                 throw new RuntimeException("GD Image library not available! Try to use Imagick library.");
 
             } 
-            else if ( $this->library === 'imagick' && !extension_loaded('imagick') ) {
+            else if ( $library === 'imagick' && !extension_loaded('imagick') ) {
 
                 $this->error['msg'] = 'Error message: Imagick library not available! Try to use GD Image library.';
 
@@ -985,7 +987,7 @@ class Imgconverter {
 
 
             } 
-            else if ( $this->library !== 'gd' && $this->library !== 'imagick' ) {
+            else if ( $library !== 'gd' && $library !== 'imagick' ) {
 
                 $this->error['msg'] = 'Error message: Incorrect library name!';
 
@@ -1000,7 +1002,8 @@ class Imgconverter {
 
             }
 
-            $this->error['libraryc'] = 'Chosen library: ' . ucfirst($this->library);
+            $this->error['libraryc'] = 'Chosen library: ' . ucfirst($library);
+            $this->error['libraryu'] = 'Used library: ' . ucfirst($library);
 
         }
 
@@ -1473,7 +1476,7 @@ class Imgconverter {
         // Check if the chosen library can convert the file. If cannot, check if can be used another library.
         if ($this->error['libraryc'] !== '') {
 
-            if ($this->library === 'gd') {
+            if ($library === 'gd') {
 
                 if ( ! ( extension_loaded('gd') && in_array($mime, $gdformats['read']) && in_array($formatconversion[$format], $gdformats['create']) ) ) {
                 
@@ -1493,7 +1496,7 @@ class Imgconverter {
                     } 
                     else if ($this->strict === false) {
                     
-                        $this->library = 'imagick';
+                        $library = 'imagick';
                     
                         $this->error['libraryu'] = 'Used library: Imagick';
                     
@@ -1537,7 +1540,7 @@ class Imgconverter {
                     } 
                     else if ($this->strict === false) {
                     
-                        $this->library = 'gd';
+                        $library = 'gd';
                     
                         $this->error['libraryu'] = 'Used library: Gd';
                     
@@ -1564,7 +1567,7 @@ class Imgconverter {
         }
 
         // Executes the conversion to the desired format.
-        if ( $this->library === 'imagick' && in_array( strtoupper($formatconversion[$format]), $imagickformats ) ) {
+        if ( $library === 'imagick' && in_array( strtoupper($formatconversion[$format]), $imagickformats ) ) {
             
             unset($imagickformats);
             gc_collect_cycles();
