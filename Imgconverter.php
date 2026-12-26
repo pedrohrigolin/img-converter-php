@@ -1135,31 +1135,7 @@ class Imgconverter {
                         $this->error['mime_type'] = 'Original file format: ' . mime_content_type($tempfile);
 
                         //Used by Gd Image.
-                        if (mime_content_type($tempfile) === 'image/jpeg' || mime_content_type($tempfile) === 'image/pjpeg' || mime_content_type($tempfile) === 'image/jp2' || mime_content_type($tempfile) === 'image/jpx' || mime_content_type($tempfile) === 'image/jpm' || mime_content_type($tempfile) === 'video/mj2' || mime_content_type($tempfile) === 'image/jxl' || mime_content_type($tempfile) === 'image/vnd.ms-photo') {
-                        
-                            $mime = 'jpg';
-                        
-                        }
-                        else if (mime_content_type($tempfile) === 'image/png' || mime_content_type($tempfile) === 'image/x-png' || mime_content_type($tempfile) === 'image/apng') {
-                        
-                            $mime = 'png';
-                        
-                        }
-                        else if (mime_content_type($tempfile) === 'image/webp') {
-                        
-                            $mime = 'webp';
-                        
-                        }
-                        else if (mime_content_type($tempfile) === 'image/avif') {
-                        
-                            $mime = 'avif';
-                        
-                        }
-                        else if (mime_content_type($tempfile) === 'image/gif') {
-
-                            $mime = 'gif';
-
-                        }
+                        $mime = $this->gdFormat(mime_content_type($tempfile));
 
                     } 
                     finally {
@@ -1301,7 +1277,7 @@ class Imgconverter {
 
             }
 
-            $mime = pathinfo($origin, PATHINFO_EXTENSION);
+            $mime = $this->gdFormat(mime_content_type($origin));
 
         }
 
@@ -1944,7 +1920,7 @@ class Imgconverter {
                 }
                 else {
 
-                    switch (pathinfo($origin, PATHINFO_EXTENSION)) {
+                    switch ($mime) {
 
                         case 'png':
                             $image = imagecreatefrompng($origin);
@@ -2738,6 +2714,19 @@ class Imgconverter {
         }
 
         return false;
+
+    }
+
+    private function gdFormat(string $mimeType): ?string {
+
+        return match ($mimeType) {
+            'image/jpeg', 'image/pjpeg' => 'jpg',
+            'image/png', 'image/x-png', 'image/apng' => 'png',
+            'image/webp' => 'webp',
+            'image/avif' => 'avif',
+            'image/gif' => 'gif',
+            default => null,
+        };
 
     }    
 
