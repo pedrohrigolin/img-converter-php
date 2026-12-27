@@ -696,9 +696,7 @@ class Imgconverter {
             else {
 
                 // Getting only the file name, without the extension.
-                strrpos($filename, '.') !== false ? $first = strrpos($filename, '.') : $first = strlen($filename);
-
-                $filename = substr($filename, 0, $first);
+                $filename = $this->removeFormatExtension($filename);
 
             }
 
@@ -769,9 +767,7 @@ class Imgconverter {
             if($filename !== NULL){
 
                 // Getting only the file name, without the extension.
-                strrpos($filename, '.') !== false ? $first = strrpos($filename, '.') : $first = strlen($filename);
-
-                $filename = substr($filename, 0, $first);
+                $filename = $this->removeFormatExtension($filename);
 
                 $filename = $filename.'.'.$extension;
 
@@ -800,9 +796,7 @@ class Imgconverter {
             if($filename !== NULL){
 
                 // Getting only the file name, without the extension.
-                strrpos($filename, '.') !== false ? $first = strrpos($filename, '.') : $first = strlen($filename);
-
-                $filename = substr($filename, 0, $first);
+                $filename = $this->removeFormatExtension($filename);
 
                 $filename = $filename.'.'.$extension;
 
@@ -815,6 +809,17 @@ class Imgconverter {
         return [$destination, $filename];
 
     }
+
+    // Removes the extension only when it is a known format, so "photo.v2" is kept
+    private function removeFormatExtension(string $filename): string {
+
+        $extension = pathinfo($filename, PATHINFO_EXTENSION);
+
+        if ( ! array_key_exists(strtolower($extension), self::FORMATS) ) return $filename;
+
+        return substr($filename, 0, -(strlen($extension) + 1));
+
+    }    
 
     private function realpath( string $path ): string {
 
