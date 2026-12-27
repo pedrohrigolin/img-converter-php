@@ -1188,16 +1188,7 @@ class Imgconverter {
                 
                     if ( ! ( extension_loaded('imagick') && in_array(strtoupper($formatconversion[$format]), $imagickformats) ) ) {
                 
-                        $this->error['msg'] = 'Error message: Image manipulation library (Imagick or GD Image) not available!';
-                
-                        $this->error['etype'] = 'Error type: No image manipulation library available!';
-                
-                        $this->error['eline'] = 'Error line: ' . (__LINE__ - 5);
-                
-                        // Restaura o estado original do Garbage Collection
-                        if ( ! $gcWasEnabled ) gc_disable();
-                
-                        throw new RuntimeException("Image manipulation library (Imagick or GD Image) not available!");
+                        $this->fail('Image manipulation library (Imagick or GD Image) not available!', 'No image manipulation library available!', __LINE__, $gcWasEnabled);
                 
                     } 
                     else if ($this->strict === false) {
@@ -1209,17 +1200,7 @@ class Imgconverter {
                     } 
                     else {
                     
-                        $this->error['msg'] = 'Error message: The Gd library cannot convert the image, try to use Imagick!';
-                    
-                        $this->error['etype'] = 'Error type: Cannot convert image!';
-                    
-                        $this->error['eline'] = 'Error line: ' . (__LINE__ - 8);
-                    
-                        // Restaura o estado original do Garbage Collection
-                    
-                        if ( ! $gcWasEnabled ) gc_disable();
-                    
-                        throw new RuntimeException("The Gd library cannot convert the image, try to use Imagick!");
+                        $this->fail('The Gd library cannot convert the image, try to use Imagick!', 'Cannot convert image!', __LINE__, $gcWasEnabled);
                     
                     }
 
@@ -1232,16 +1213,7 @@ class Imgconverter {
             
                     if ( ! ( extension_loaded('gd') && in_array($mime, $gdformats['read']) && in_array($formatconversion[$format], $gdformats['create']) ) ) {
             
-                        $this->error['msg'] = 'Error message: Image manipulation library (Imagick or GD Image) not available!';
-            
-                        $this->error['etype'] = 'Error type: No image manipulation library available!';
-            
-                        $this->error['eline'] = 'Error line: ' . (__LINE__ - 5);
-            
-                        // Restaura o estado original do Garbage Collection
-                        if ( ! $gcWasEnabled ) gc_disable();
-            
-                        throw new RuntimeException("Image manipulation library (Imagick or GD Image) not available!");
+                        $this->fail('Image manipulation library (Imagick or GD Image) not available!', 'No image manipulation library available!', __LINE__, $gcWasEnabled);
             
                     } 
                     else if ($this->strict === false) {
@@ -1253,16 +1225,7 @@ class Imgconverter {
                     } 
                     else {
                     
-                        $this->error['msg'] = 'Error message: The Imagick library cannot convert the image, try to use Gd!';
-                    
-                        $this->error['etype'] = 'Error type: Cannot convert image!';
-                    
-                        $this->error['eline'] = 'Error line: ' . (__LINE__ - 8);
-                    
-                        // Restaura o estado original do Garbage Collection
-                        if ( ! $gcWasEnabled ) gc_disable();
-                    
-                        throw new RuntimeException("The Imagick library cannot convert the image, try to use Gd!");
+                        $this->fail('The Imagick library cannot convert the image, try to use Gd!', 'Cannot convert image!', __LINE__, $gcWasEnabled);
                     
                     }
 
@@ -1493,30 +1456,12 @@ class Imgconverter {
 
             if ( ( ! extension_loaded('imagick') ) && ( !extension_loaded('gd') ) ) {
 
-                $this->error['msg'] = 'Error message: Image manipulation library (Imagick or GD Image) not available!';
-
-                $this->error['etype'] = 'Error type: No image manipulation library available!';
-
-                $this->error['eline'] = 'Error line: ' . (__LINE__ - 3);
-
-                // Restaura o estado original do Garbage Collection
-                if ( ! $gcWasEnabled ) gc_disable();
-                
-                throw new RuntimeException("Image manipulation library (Imagick or GD Image) not available!");
+                $this->fail('Image manipulation library (Imagick or GD Image) not available!', 'No image manipulation library available!', __LINE__, $gcWasEnabled);
 
             }
             else {
 
-                $this->error['msg'] = 'Error message: The image format or conversion is not supported by any available image manipulation library!';
-                
-                $this->error['etype'] = 'Error type: Image format or conversion not supported!';
-                
-                $this->error['eline'] = 'Error line: ' . (__LINE__ - 3);
-                
-                // Restaura o estado original do Garbage Collection
-                if ( ! $gcWasEnabled ) gc_disable();
-                
-                throw new RuntimeException("The image format or conversion is not supported by any available image manipulation library!");
+                $this->fail('The image format or conversion is not supported by any available image manipulation library!', 'Image format or conversion not supported!', __LINE__, $gcWasEnabled);
             
             }
 
@@ -1561,16 +1506,7 @@ class Imgconverter {
 
                     $this->error['destination'] = 'Destination for the file after conversion: ' . $filename;
                     
-                    $this->error['msg'] = 'Error message: The original file could not be deleted, please try again!';
-                    
-                    $this->error['etype'] = 'Error type: Original file not deleted!';
-                    
-                    $this->error['eline'] = 'Error line: ' . (__LINE__ - 5);
-
-                    // Restaura o estado original do Garbage Collection
-                    if ( ! $gcWasEnabled ) gc_disable();
-
-                    throw new RuntimeException("The original file could not be deleted, please try again!");
+                    $this->fail('The original file could not be deleted, please try again!', 'Original file not deleted!', __LINE__, $gcWasEnabled);
 
                 }
 
@@ -1593,16 +1529,7 @@ class Imgconverter {
 
             $this->error['destination'] = 'Destination for the file after conversion: ' . $filename;
 
-            $this->error['msg'] = 'Error message: An error occurred while converting the file, please try again!';
-
-            $this->error['etype'] = 'Error type: Error converting the file!';
-
-            $this->error['eline'] = 'Error line: ' . (__LINE__ - 4);
-
-            // Restaura o estado original do Garbage Collection
-            if ( ! $gcWasEnabled ) gc_disable();
-
-            throw new RuntimeException("An error occurred while converting the file, please try again!");
+            $this->fail('An error occurred while converting the file, please try again!', 'Error converting the file!', __LINE__, $gcWasEnabled);
 
         }
 
