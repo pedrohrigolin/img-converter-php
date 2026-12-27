@@ -1026,44 +1026,12 @@ class Imgconverter {
         
         // Getting the formats supported by the gd extension.
         if ( extension_loaded('gd') ) {
-
-            $gdformats = [
-
-                'read' => [
-                    0 => function_exists('imagecreatefrompng') ? 'png' : '',
-                    1 => function_exists('imagecreatefromjpeg') ? 'jpg' : '',
-                    2 => function_exists('imagecreatefromwebp') ? 'webp' : '',
-                    3 => function_exists('imagecreatefromavif') ? 'avif' : '',
-                    4 => function_exists('imagecreatefromgif') ? 'gif' : '',
-                ],
-
-                'create' => [
-                    0 => function_exists('imagepng') ? 'png' : '',
-                    1 => function_exists('imagejpeg') ? 'jpg' : '',
-                    2 => function_exists('imagewebp') ? 'webp' : '',
-                    3 => function_exists('imageavif') ? 'avif' : '',
-                    4 => function_exists('imagegif') ? 'gif' : '',
-                ],
-
-            ];
-
+            $gdformats = $this->getGdFormats();
         }
-        
+
         // Getting the formats supported by Imagick, if the extension is available.
         if ( extension_loaded('imagick') ) {
-
-            $imformats = new Imagick();
-
-            $imagickformats = $imformats->queryFormats();
-
-            $imformats->clear();
-
-            $imformats->destroy();
-
-            unset($imformats);
-
-            gc_collect_cycles();
-
+            $imagickformats = Imagick::queryFormats();
         }
 
         // Adding a message in case of an error.
@@ -1911,38 +1879,12 @@ class Imgconverter {
 
         // Getting the formats supported by the gd extension.
         if (extension_loaded('gd')) {
-            $gdformats = [
-                'read' => [
-                    0 => function_exists('imagecreatefrompng') ? 'png' : '',
-                    1 => function_exists('imagecreatefromjpeg') ? 'jpg' : '',
-                    2 => function_exists('imagecreatefromwebp') ? 'webp' : '',
-                    3 => function_exists('imagecreatefromavif') ? 'avif' : '',
-                    4 => function_exists('imagecreatefromgif') ? 'gif' : '',
-                ],
-
-                'create' => [
-                    0 => function_exists('imagepng') ? 'png' : '',
-                    1 => function_exists('imagejpeg') ? 'jpg' : '',
-                    2 => function_exists('imagewebp') ? 'webp' : '',
-                    3 => function_exists('imageavif') ? 'avif' : '',
-                    4 => function_exists('imagegif') ? 'gif' : '',
-                ],
-            ];
+            $gdformats = $this->getGdFormats();
         }
 
         // Getting the formats supported by Imagick, if the extension is available.
         if (extension_loaded('imagick')) {
-            $imformats = new Imagick();
-            $imagickformats = $imformats->queryFormats();
-            $imformats->clear();
-            $imformats->destroy();
-
-            foreach($imagickformats as $index => $value){
-                $imagickformats[$index] = strtolower($value);
-            }
-            
-            $imagickformats = array_intersect($imagickformats, self::FORMATS);
-
+            $imagickformats = array_intersect(array_map('strtolower', Imagick::queryFormats()), self::FORMATS);
         }
 
         $formats = [];
@@ -2249,6 +2191,31 @@ class Imgconverter {
         }
 
     }
+
+    // Formats that the installed GD extension can read and create
+    private function getGdFormats(): array {
+
+        return [
+
+            'read' => [
+                0 => function_exists('imagecreatefrompng') ? 'png' : '',
+                1 => function_exists('imagecreatefromjpeg') ? 'jpg' : '',
+                2 => function_exists('imagecreatefromwebp') ? 'webp' : '',
+                3 => function_exists('imagecreatefromavif') ? 'avif' : '',
+                4 => function_exists('imagecreatefromgif') ? 'gif' : '',
+            ],
+
+            'create' => [
+                0 => function_exists('imagepng') ? 'png' : '',
+                1 => function_exists('imagejpeg') ? 'jpg' : '',
+                2 => function_exists('imagewebp') ? 'webp' : '',
+                3 => function_exists('imageavif') ? 'avif' : '',
+                4 => function_exists('imagegif') ? 'gif' : '',
+            ],
+
+        ];
+
+    }    
 
     private function gdFormat(string $mimeType): ?string {
 
