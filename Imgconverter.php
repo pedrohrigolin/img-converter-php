@@ -591,6 +591,58 @@ class Imgconverter {
 
     }    
 
+    // Returns the configured library or detects one
+    private function resolveLibrary(bool $gcWasEnabled): string {
+
+        $library = $this->library;
+
+        if ( $library === null ) {
+
+            if ( extension_loaded('imagick') ) {
+
+                $library = 'imagick';
+
+            }
+            else if ( extension_loaded('gd') ) {
+
+                $library = 'gd';
+
+            }
+            else {
+
+                $this->fail('Image manipulation library (Imagick or GD Image) not available!', 'No image manipulation library available!', __LINE__, $gcWasEnabled);
+
+            }
+
+        }
+        else {
+
+            if ( $library === 'gd' && !extension_loaded('gd') ) {
+
+                $this->fail('GD Image library not available! Try to use Imagick library.', 'Image manipulation library (GD Image) not available!', __LINE__, $gcWasEnabled);
+
+            }
+            else if ( $library === 'imagick' && !extension_loaded('imagick') ) {
+
+                $this->fail('Imagick library not available! Try to use GD Image library.', 'Image manipulation library (Imagick) not available!', __LINE__, $gcWasEnabled);
+
+            }
+            else if ( $library !== 'gd' && $library !== 'imagick' ) {
+
+                $this->fail('Incorrect library name!', 'Incorrect name.', __LINE__, $gcWasEnabled);
+
+            }
+
+            $this->error['libraryc'] = 'Chosen library: ' . ucfirst($library);
+
+        }
+
+        $this->error['libraryu'] = 'Used library: ' . ucfirst($library);
+
+        return $library;
+
+    }
+
     private function realpath( string $path ): string {
 
         $path = preg_replace( self::REGEX_SPACE_UNI, '', $path ) ?? $path;
@@ -814,57 +866,7 @@ class Imgconverter {
         $this->filename = null;
 
         // Library detection
-        $library = $this->library;
-
-        if ( $library === null ) {
-
-            if ( extension_loaded('imagick') && extension_loaded('gd') ) {
-
-                $library = 'imagick';
-
-            } 
-            else if ( extension_loaded('imagick') ) {
-
-                $library = 'imagick';
-
-            } 
-            else if ( extension_loaded('gd') ) {
-
-                $library = 'gd';
-
-            } 
-            else {
-
-                $this->fail('Image manipulation library (Imagick or GD Image) not available!', 'No image manipulation library available!', __LINE__, $gcWasEnabled);
-
-            }
-
-            $this->error['libraryu'] = 'Used library: ' . ucfirst($library);
-
-        } 
-        else {
-
-            if ( $library === 'gd' && !extension_loaded('gd') ) {
-                
-                $this->fail('GD Image library not available! Try to use Imagick library.', 'Image manipulation library (GD Image) not available!', __LINE__, $gcWasEnabled);
-
-            } 
-            else if ( $library === 'imagick' && !extension_loaded('imagick') ) {
-
-                $this->fail('Imagick library not available! Try to use GD Image library.', 'Image manipulation library (Imagick) not available!', __LINE__, $gcWasEnabled);
-
-
-            } 
-            else if ( $library !== 'gd' && $library !== 'imagick' ) {
-
-                $this->fail('Incorrect library name!', 'Incorrect name.', __LINE__, $gcWasEnabled);
-
-            }
-
-            $this->error['libraryc'] = 'Chosen library: ' . ucfirst($library);
-            $this->error['libraryu'] = 'Used library: ' . ucfirst($library);
-
-        }
+        $library = $this->resolveLibrary($gcWasEnabled);
 
         $format = strtolower($format);
 
