@@ -1293,10 +1293,7 @@ class Imgconverter {
             // If the destination directory does not exist, creates a new directory with the specified destination directory name.
             if ( ! file_exists($destination) ) {
 
-                mkdir($destination, 0777);
-
-                // Modifies permissions.
-                chmod($destination, 0777);
+                mkdir($destination, 0755, true);
 
             }
 
