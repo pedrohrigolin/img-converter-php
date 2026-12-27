@@ -1106,115 +1106,42 @@ class Imgconverter {
 
                     }
 
-                    $tempfile = tmpfile();
+                    $data = $origin['base64'];
 
-                    try {
-
-                        fwrite($tempfile, $origin['base64']);
-
-                        // Checking if the file format is accepted.
-                        if ( ! in_array( mime_content_type($tempfile), $mimetypes ) ) {
-
-                            $this->error['msg'] = 'Error message: The original file format is not accepted!';
-
-                            $this->error['etype'] = 'Error type: File format not accepted!';
-
-                            $this->error['eline'] = 'Error line: ' . (__LINE__ - 3);
-
-                            // Restaura o estado original do Garbage Collection
-                            if ( ! $gcWasEnabled ) gc_disable();
-
-                            throw new RuntimeException("The original file format is not accepted!");
-
-                        }
-
-                        // Adding the original file format in case of an error.
-                        $this->error['mime_type'] = 'Original file format: ' . mime_content_type($tempfile);
-
-                        //Used by Gd Image.
-                        $mime = $this->gdFormat(mime_content_type($tempfile));
-
-                    } 
-                    finally {
-
-                        fclose($tempfile);
-
-                        // Liberando memória.
-                        unset($tempfile);
-
-                        gc_collect_cycles();
-
-                    }
-
-                } 
+                }
                 else {
 
                     $this->error['origin'] = 'Original file: Blob';
 
-                    $tempfile = tmpfile();
-
-                    try {
-
-                        fwrite($tempfile, $origin['blob']);
-
-                        // Checking if the file format is accepted.
-                        if ( ! in_array( mime_content_type($tempfile), $mimetypes ) ) {
-
-                            $this->error['msg'] = 'Error message: The original file format is not accepted!';
-
-                            $this->error['etype'] = 'Error type: File format not accepted!';
-
-                            $this->error['eline'] = 'Error line: ' . (__LINE__ - 3);
-
-                            // Restaura o estado original do Garbage Collection
-                            if ( ! $gcWasEnabled ) gc_disable();
-
-                            throw new RuntimeException("The original file format is not accepted!");
-
-                        }
-
-                        // Adding the original file format in case of an error.
-                        $this->error['mime_type'] = 'Original file format: ' . mime_content_type($tempfile);
-
-                        //Used by Gd Image.
-                        if (mime_content_type($tempfile) === 'image/jpeg' || mime_content_type($tempfile) === 'image/pjpeg' || mime_content_type($tempfile) === 'image/jp2' || mime_content_type($tempfile) === 'image/jpx' || mime_content_type($tempfile) === 'image/jpm' || mime_content_type($tempfile) === 'video/mj2' || mime_content_type($tempfile) === 'image/jxl' || mime_content_type($tempfile) === 'image/vnd.ms-photo') {
-                        
-                            $mime = 'jpg';
-                        
-                        }
-                        else if (mime_content_type($tempfile) === 'image/png' || mime_content_type($tempfile) === 'image/x-png' || mime_content_type($tempfile) === 'image/apng') {
-                        
-                            $mime = 'png';
-                        
-                        }
-                        else if (mime_content_type($tempfile) === 'image/webp') {
-                        
-                            $mime = 'webp';
-                        
-                        }
-                        else if (mime_content_type($tempfile) === 'image/avif') {
-                        
-                            $mime = 'avif';
-                        
-                        }
-                        else if (mime_content_type($tempfile) === 'image/gif') {
-
-                            $mime = 'gif';
-
-                        }
-
-                    } 
-                    finally {
-
-                        fclose($tempfile);
-
-                        // Liberando memória.
-                        unset($tempfile);
-
-                        gc_collect_cycles();
-                    }
+                    $data = $origin['blob'];
 
                 }
+
+                $mimeType = $this->getDataMimeType($data);
+
+                // Checking if the file format is accepted.
+                if ( ! in_array( $mimeType, $mimetypes ) ) {
+
+                    $this->error['msg'] = 'Error message: The original file format is not accepted!';
+
+                    $this->error['etype'] = 'Error type: File format not accepted!';
+
+                    $this->error['eline'] = 'Error line: ' . (__LINE__ - 3);
+
+                    // Restaura o estado original do Garbage Collection
+                    if ( ! $gcWasEnabled ) gc_disable();
+
+                    throw new RuntimeException("The original file format is not accepted!");
+
+                }
+
+                // Adding the original file format in case of an error.
+                $this->error['mime_type'] = 'Original file format: ' . $mimeType;
+
+                //Used by Gd Image.
+                $mime = $this->gdFormat($mimeType);
+
+                unset($data);
 
             } 
             else {
@@ -2300,6 +2227,26 @@ class Imgconverter {
         }
 
         return false;
+
+    }
+
+    // Detects the MIME type of blob data through a temporary file
+    private function getDataMimeType(string $data): string {
+
+        $tempfile = tmpfile();
+
+        try {
+
+            fwrite($tempfile, $data);
+
+            return mime_content_type($tempfile);
+
+        }
+        finally {
+
+            fclose($tempfile);
+
+        }
 
     }
 
