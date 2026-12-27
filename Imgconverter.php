@@ -379,13 +379,13 @@ class Imgconverter {
         'image/x-icon', 'image/x-ico', 'image/vnd.microsoft.icon',
     
         // PDF
-        'application/pdf', 'application/force-download', 'application/x-download', 'binary/octet-stream',
+        'application/pdf',
     
         // BMP
         'image/bmp', 'image/x-bmp', 'image/x-ms-bmp', 'image/x-bitmap', 'image/x-xbitmap', 'image/x-win-bitmap', 'image/x-windows-bmp', 'image/ms-bmp', 'application/bmp', 'application/x-bmp', 'application/x-win-bitmap',
     
         // SVG
-        'image/svg+xml', 'application/xml', 'text/xml',
+        'image/svg+xml',
     
         // RAW (various formats)
         'image/x-3fr', 'image/x-adobe-dng', 'image/x-arw', 'image/x-cr2', 'image/x-cr3', 'image/x-crw', 'image/x-dcr', 'image/x-dng', 'image/x-erf', 'image/x-fff', 'image/x-gpr', 'image/x-iiq', 'image/x-k25', 'image/x-kdc', 'image/x-mef', 'image/x-mos', 'image/x-mrw', 'image/x-nef', 'image/x-nrw', 'image/x-orf', 'image/x-pef', 'image/x-ptx', 'image/x-raf', 'image/x-raw', 'image/x-rw2', 'image/x-rwl', 'image/x-rwz', 'image/x-sr2', 'image/x-srf', 'image/x-srw', 'image/x-x3f',
@@ -435,35 +435,8 @@ class Imgconverter {
         // APNG
         'image/apng',
     
-        // DOC/DOCX
-        'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    
-        // XLS/XLSX
-        'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    
-        // PPT/PPTX
-        'application/vnd.ms-powerpoint', 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-    
         // PostScript
         'application/postscript', 'application/eps', 'application/x-eps', 'image/eps', 'image/x-eps',
-    
-        // Text
-        'text/plain',
-    
-        // JSON
-        'application/json',
-    
-        // XML
-        'application/xml', 'text/xml',
-
-        // HTML
-        'text/html',
-    
-        // ZIP
-        'application/zip', 'application/x-zip-compressed',
-    
-        // Others
-        'application/octet-stream', 'binary/octet-stream'
 
     ];
 
