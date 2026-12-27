@@ -2018,6 +2018,7 @@ class Imgconverter {
                         
                             // Cria uma nova imagem com as dimensões reduzidas
                             $resizedImage = imagecreatetruecolor($newWidth, $newHeight);
+                            imagealphablending($resizedImage, false);
                             imagecopyresampled($resizedImage, $image, 0, 0, 0, 0, $newWidth, $newHeight, $width, $height);
 
                             // Gets the image dimensions
