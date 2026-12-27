@@ -1628,107 +1628,11 @@ class Imgconverter {
                         
                         if ($background === '') {
 
-                            $this->error['background'] = '';
+                            $rgb = implode(',', $this->getAutoBackgroundImagick($image));
 
-                            // Reduz o tamanho para diminuir o tempo de processamento.
-                            $imageResize = clone $image;
-
-                            $imageResize->adaptiveResizeImage(100, 100, true);
-
-                            // Obtém as dimensões da imagem
-                            $width = $imageResize->getImageWidth();
-
-                            $height = $imageResize->getImageHeight();
-
-                            // Array para contar a frequência de cada cor
-                            $colorCount = [];
-
-                            // Itera sobre cada pixel da imagem
-                            for ($x = 0; $x < $width; $x++) {
-
-                                for ($y = 0; $y < $height; $y++) {
-
-                                    // Obtém a cor do pixel na posição (x, y)
-                                    $pixel = $imageResize->getImagePixelColor($x, $y);
-
-                                    $color = $pixel->getColor();
-
-                                    // Ignora pixels totalmente transparentes
-                                    if ($color['a'] === 0) continue;
-
-                                    // Converte a cor para uma string hexadecimal
-                                    $colorString = sprintf(
-                                        "%02x%02x%02x",
-                                        $color['r'], // Red
-                                        $color['g'], // Green
-                                        $color['b']  // Blue
-                                    );
-
-                                    // Conta a frequência de cada cor
-                                    if ( ! isset( $colorCount[$colorString] ) )
-                                        $colorCount[$colorString] = 1;
-                                    else
-                                        $colorCount[$colorString]++;
-
-                                }
-
-                            }
-
-                            // Sorts the color count array in descending order
-                            arsort($colorCount);
-
-                            // If there are no valid colors, returns white as default
-                            if ( empty($colorCount) )
-                                $predominantColor = "#ffffff"; // White
-                            else
-                                $predominantColor = '#' . key($colorCount); // Returns the most predominant color
-
-                            // Removes the "#" from the beginning of the hexadecimal color
-                            $hexColor = ltrim($predominantColor, '#');
-
-                            // Converts the hexadecimal color to RGB
-                            $r = hexdec(substr($hexColor, 0, 2));
-                            $g = hexdec(substr($hexColor, 2, 2));
-                            $b = hexdec(substr($hexColor, 4, 2));
-
-                            // Calculates the brightness using the luminosity formula
-                            $brightness = (0.299 * $r + 0.587 * $g + 0.114 * $b);
-
-                            if ($brightness > $this->brightness)
-                                $background = 'rgb(0, 0, 0)';
-                            else
-                                $background = 'rgb(255, 255, 255)';
-
-                            if(class_exists('ImagickPixel')){
-
-                                $imPixel = new ImagickPixel();
-
-                                if ( isset($imPixel) && $imPixel->setColor($background) )
-                                    $background = $imPixel;
-
-                            }
+                            $background = new ImagickPixel("rgb($rgb)");
 
                         }
-
-                        if ( isset($imageResize) ) {
-                            $imageResize->clear();
-                            $imageResize->destroy();
-                        }
-
-                        unset($imageResize);   
-                        unset($width);
-                        unset($height);
-                        unset($pixel);
-                        unset($colors);
-                        unset($colorString);
-                        unset($colorCount);
-                        unset($predominantColor);
-                        unset($hexColor);
-                        unset($r);
-                        unset($g);
-                        unset($b);
-                        unset($brightness);
-                        gc_collect_cycles();
 
                         // Gets the image dimensions
                         if($formatconversion[$format] === 'pdf') {
@@ -2012,138 +1916,22 @@ class Imgconverter {
                        
                         $background === '' ?: $background = $this->cssColorToRgb($background);
 
-                        if ($background === '') {
+                        $fill = $background === '' ? $this->getAutoBackgroundGd($image) : $background;
 
-                            $this->error['background'] = '';
+                        $width = imagesx($image);
+                        $height = imagesy($image);
 
-                            $width = imagesx($image);
-                            $height = imagesy($image);
-                        
-                            // Calcula a proporção para redimensionar a imagem
-                            $ratio = min(100 / $width, 100 / $height);
-                            $newWidth = (int)($width * $ratio);
-                            $newHeight = (int)($height * $ratio);
-                        
-                            // Cria uma nova imagem com as dimensões reduzidas
-                            $resizedImage = imagecreatetruecolor($newWidth, $newHeight);
-                            imagealphablending($resizedImage, false);
-                            imagecopyresampled($resizedImage, $image, 0, 0, 0, 0, $newWidth, $newHeight, $width, $height);
-
-                            // Gets the image dimensions
-                            $width = imagesx($resizedImage);
-                            $height = imagesy($resizedImage);
-
-                            // Array to count the frequency of colors
-                            $colorCount = [];
-
-                            // Iterates over each pixel of the image
-                            for ($x = 0; $x < $width; $x++) {
-
-                                for ($y = 0; $y < $height; $y++) {
-
-                                    // Gets the pixel color
-                                    $rgb = imagecolorat($resizedImage, $x, $y);
-                                    $colors = imagecolorsforindex($resizedImage, $rgb);
-
-                                    // Ignores fully transparent pixels
-                                    if ($colors['alpha'] === 127) continue;
-
-                                    // Converts the color to a string format for easier counting
-                                    $colorString = sprintf("%02x%02x%02x", $colors['red'], $colors['green'], $colors['blue']);
-
-                                    // Increments the count for this color
-                                    if ( ! isset( $colorCount[$colorString] ) )
-                                        $colorCount[$colorString] = 1;
-                                    else
-                                        $colorCount[$colorString]++;
-
-                                }
-
-                            }
-
-                            // Sorts the color count array in descending order
-                            arsort($colorCount);
-
-                            // If there are no valid colors, returns white as default
-                            if ( empty($colorCount) )
-                                $predominantColor = "#ffffff"; // White
-                            else
-                                $predominantColor = key($colorCount); // Returns the most predominant color
-
-                            // Removes the "#" from the beginning of the hexadecimal color
-                            $hexColor = ltrim($predominantColor, '#');
-
-                            // Converts the hexadecimal color to RGB
-                            $r = hexdec(substr($hexColor, 0, 2));
-                            $g = hexdec(substr($hexColor, 2, 2));
-                            $b = hexdec(substr($hexColor, 4, 2));
-
-                            // Calculates the brightness using the luminosity formula
-                            $brightness = (0.299 * $r + 0.587 * $g + 0.114 * $b);
-
-                            $width = imagesx($image);
-                            $height = imagesy($image);
-
-                            // Creates a new image with a white background
-                            $newImage = imagecreatetruecolor($width, $height);
-
-                            if ($brightness > $this->brightness) {
-
-                                $color = imagecolorallocatealpha($newImage, 0, 0, 0, 0);
-                                imagefill($newImage, 0, 0, $color);
-
-                            } 
-                            else {
-
-                                $color = imagecolorallocatealpha($newImage, 255, 255, 255, 0);
-                                imagefill($newImage, 0, 0, $color);
-
-                            }
-
-                        }
-                        else {
-
-                            // Gets the image dimensions
-                            $width = imagesx($image);
-                            $height = imagesy($image);
-
-                            // Creates a new image with a white background
-                            $newImage = imagecreatetruecolor($width, $height);
-
-                            $color = imagecolorallocatealpha($newImage, $background[0], $background[1], $background[2], 0);
-                            
-                            imagefill($newImage, 0, 0, $color);
-
-                        }
+                        $newImage = imagecreatetruecolor($width, $height);
+                        imagefill($newImage, 0, 0, imagecolorallocate($newImage, $fill[0], $fill[1], $fill[2]));
 
                         // Copies the image to the new image, preserving transparency
                         imagecopy($newImage, $image, 0, 0, 0, 0, $width, $height);
 
                         $image = $newImage;
 
-                        if ( isset($imageResize) ) {
-
-                            imagedestroy($resizedImage);
-
-                        }
-
-                        imagedestroy($newImage);
-                        unset($resizedImage);
                         unset($newImage);
-                        unset($ratio);
-                        unset($newWidth);
-                        unset($newHeight);
                         unset($width);
                         unset($height);
-                        unset($colors);
-                        unset($colorString);
-                        unset($colorCount);
-                        unset($predominantColor);
-                        unset($hexColor);
-                        unset($r);
-                        unset($g);
-                        unset($b);
-                        unset($brightness);
                         unset($background);
                         gc_collect_cycles();
 
@@ -2722,6 +2510,97 @@ class Imgconverter {
             'image/gif' => 'gif',
             default => null,
         };
+
+    }
+
+    // Returns black for light images and white for dark ones, as [r, g, b]
+    private function getAutoBackgroundImagick(Imagick $image): array {
+
+        // Downscales a copy of the image to count fewer pixels
+        $resized = clone $image;
+        $resized->adaptiveResizeImage(100, 100, true);
+
+        $width = $resized->getImageWidth();
+        $height = $resized->getImageHeight();
+
+        $colorCount = [];
+
+        for ($x = 0; $x < $width; $x++) {
+
+            for ($y = 0; $y < $height; $y++) {
+
+                $color = $resized->getImagePixelColor($x, $y)->getColor();
+
+                // Ignores fully transparent pixels
+                if ($color['a'] === 0) continue;
+
+                $hex = sprintf("%02x%02x%02x", $color['r'], $color['g'], $color['b']);
+
+                $colorCount[$hex] = ($colorCount[$hex] ?? 0) + 1;
+
+            }
+
+        }
+
+        $resized->clear();
+
+        arsort($colorCount);
+
+        // Uses white as the predominant color if there are no visible pixels
+        $hex = (string) (array_key_first($colorCount) ?? 'ffffff');
+
+        [$r, $g, $b] = array_map('hexdec', str_split($hex, 2));
+
+        $brightness = 0.299 * $r + 0.587 * $g + 0.114 * $b;
+
+        return $brightness > $this->brightness ? [0, 0, 0] : [255, 255, 255];
+
+    }    
+
+    // Returns black for light images and white for dark ones, as [r, g, b]
+    private function getAutoBackgroundGd(GdImage $image): array {
+
+        $width = imagesx($image);
+        $height = imagesy($image);
+
+        // Downscales the image to count fewer pixels
+        $ratio = min(100 / $width, 100 / $height);
+        $newWidth = max(1, (int) ($width * $ratio));
+        $newHeight = max(1, (int) ($height * $ratio));
+
+        $resized = imagecreatetruecolor($newWidth, $newHeight);
+        imagealphablending($resized, false);
+        imagecopyresampled($resized, $image, 0, 0, 0, 0, $newWidth, $newHeight, $width, $height);
+
+        $colorCount = [];
+
+        for ($x = 0; $x < $newWidth; $x++) {
+
+            for ($y = 0; $y < $newHeight; $y++) {
+
+                $color = imagecolorsforindex($resized, imagecolorat($resized, $x, $y));
+
+                // Ignores fully transparent pixels
+                if ($color['alpha'] === 127) continue;
+
+                $hex = sprintf("%02x%02x%02x", $color['red'], $color['green'], $color['blue']);
+
+                $colorCount[$hex] = ($colorCount[$hex] ?? 0) + 1;
+
+            }
+
+        }
+
+        arsort($colorCount);
+
+        // Uses white as the predominant color if there are no visible pixels
+        $hex = (string) (array_key_first($colorCount) ?? 'ffffff');
+
+        [$r, $g, $b] = array_map('hexdec', str_split($hex, 2));
+
+        $brightness = 0.299 * $r + 0.587 * $g + 0.114 * $b;
+
+        return $brightness > $this->brightness ? [0, 0, 0] : [255, 255, 255];
 
     }    
 
