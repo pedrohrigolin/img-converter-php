@@ -1634,50 +1634,7 @@ class Imgconverter {
 
                         }
 
-                        // Gets the image dimensions
-                        if($formatconversion[$format] === 'pdf') {
-
-                            if($this->pdf['resize'] && $this->pdf['width'] > 0 && $this->pdf['height'] > 0) {
-
-                                if($this->pdf['mode'] === 0){
-                                    
-                                    $image->adaptiveResizeImage(min($this->pdf['width'], $image->getImageWidth()), min($this->pdf['height'], $image->getImageHeight()), $this->pdf['bestfit']);
-                                
-                                }
-                                else {
-
-                                    $image->adaptiveResizeImage($this->pdf['width'], $this->pdf['height'], $this->pdf['bestfit']);
-                                
-                                }
-
-                            }
-                            
-                            $width = max($image->getImageWidth(), $this->pdf['width']);
-                            
-                            $height = max($image->getImageHeight(), $this->pdf['height']);
-
-                        }
-                        else{
-
-                            $width = $image->getImageWidth();
-                            
-                            $height = $image->getImageHeight();
-
-                        }
-
-                        // Creates a new image with the specified background
-                        $newImage = new Imagick();
-
-                        $newImage->newImage($width, $height, $background);
-
-                        // Sets the format of the new image as PNG (to preserve transparency)
-                        $newImage->setImageFormat($image->getImageFormat());
-
-                        $x = (int) round(($newImage->getImageWidth() - $image->getImageWidth())/2);
-                        $y = (int) round(($newImage->getImageHeight() - $image->getImageHeight())/2);
-
-                        // Copies the original image to the new image, preserving transparency
-                        $newImage->compositeImage($image, Imagick::COMPOSITE_DEFAULT, $x, $y);
+                        $newImage = $this->composeImagick($image, $formatconversion[$format], $background);
 
                         // Replaces the original image with the new image
                         $image = $newImage;
@@ -2410,6 +2367,48 @@ class Imgconverter {
             'image/gif' => 'gif',
             default => null,
         };
+
+    }
+
+    // Places the image, centred, over a canvas filled with the background colour
+    private function composeImagick(Imagick $image, string $format, ImagickPixel|string $background): Imagick {
+
+        $width = $image->getImageWidth();
+        $height = $image->getImageHeight();
+
+        // The pdf options define the page size
+        if ($format === 'pdf') {
+
+            if ($this->pdf['resize'] && $this->pdf['width'] > 0 && $this->pdf['height'] > 0) {
+
+                $maxWidth = $this->pdf['width'];
+                $maxHeight = $this->pdf['height'];
+
+                // Mode 0 never enlarges the image
+                if ($this->pdf['mode'] === 0) {
+                    $maxWidth = min($maxWidth, $width);
+                    $maxHeight = min($maxHeight, $height);
+                }
+
+                $image->adaptiveResizeImage($maxWidth, $maxHeight, $this->pdf['bestfit']);
+
+            }
+
+            $width = max($image->getImageWidth(), $this->pdf['width']);
+            $height = max($image->getImageHeight(), $this->pdf['height']);
+
+        }
+
+        $canvas = new Imagick();
+        $canvas->newImage($width, $height, $background);
+        $canvas->setImageFormat($image->getImageFormat());
+
+        $x = (int) round(($width - $image->getImageWidth()) / 2);
+        $y = (int) round(($height - $image->getImageHeight()) / 2);
+
+        $canvas->compositeImage($image, Imagick::COMPOSITE_DEFAULT, $x, $y);
+
+        return $canvas;
 
     }
 
