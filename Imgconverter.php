@@ -83,6 +83,9 @@ class Imgconverter {
 
     private $strict = false;
 
+    private $allowSvg = false;
+    private $allowPostScript = false;
+
     private $brightness = 127.5;
 
     private $filename = [
@@ -639,6 +642,14 @@ class Imgconverter {
 
             }
 
+            if ( isset( $config['allowsvg'] ) ) {
+                $this->allowSvg = $config['allowsvg'] === true;
+            }
+
+            if ( isset( $config['allowpostscript'] ) ) {
+                $this->allowPostScript = $config['allowpostscript'] === true;
+            }            
+
             if (isset($config['library'])) {
 
                 if ( $config['library'] === null ) {
@@ -767,6 +778,14 @@ class Imgconverter {
                 throw new RuntimeException("The brightness value must be numeric!");
 
             }
+        }
+
+        if ( isset( $config['allowsvg'] ) ) {
+            $this->allowSvg = $config['allowsvg'] === true;
+        }
+
+        if ( isset( $config['allowpostscript'] ) ) {
+            $this->allowPostScript = $config['allowpostscript'] === true;
         }
 
         if ( isset( $config['library'] ) ) {
@@ -995,6 +1014,15 @@ class Imgconverter {
         $formatconversion = self::FORMATS;
 
         $mimetypes = self::MIME_TYPES;
+
+        // SVG and PostScript are only accepted when explicitly enabled
+        if ( ! $this->allowSvg ) {
+            $mimetypes = array_diff($mimetypes, ['image/svg+xml']);
+        }
+
+        if ( ! $this->allowPostScript ) {
+            $mimetypes = array_diff($mimetypes, ['application/postscript', 'application/eps', 'application/x-eps', 'image/eps', 'image/x-eps']);
+        }
         
         // Getting the formats supported by the gd extension.
         if ( extension_loaded('gd') ) {
