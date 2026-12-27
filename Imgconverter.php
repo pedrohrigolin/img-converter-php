@@ -643,6 +643,179 @@ class Imgconverter {
 
     }
 
+    // Defines where the converted file goes. Returns [destination, filename]
+    private function resolveOutput(string|array $origin, string|array|null $destination, ?string $filename, string $extension, bool $gcWasEnabled): array {
+
+        // Checking if the destination directory was specified. If not, gets the directory of the original file.
+        if ($destination === null && is_string($origin)) {
+
+            $destination = dirname($origin, 1);
+        
+        }
+        
+        if ( is_string($destination) ) {
+
+            $destination = $this->realpath($destination);
+
+            // Checking if the destination directory includes the file name.
+            if (strrpos($destination, '.' . $extension) !== false) {
+
+                $filename = pathinfo($destination, PATHINFO_BASENAME);
+                $destination = pathinfo($destination, PATHINFO_DIRNAME);
+
+            }
+
+            // If the destination directory does not exist, creates a new directory with the specified destination directory name.
+            if ( ! file_exists($destination) ) {
+
+                mkdir($destination, 0755, true);
+
+            }
+
+            // If the specified destination directory does not have a / at the end, adds / at the end.
+            $length = strlen($destination);
+
+            strtoupper(substr(PHP_OS, 0, 3)) === 'WIN' ? $last = strrpos($destination, '\\') : $last = strrpos($destination, '/');
+
+            if ( $last !== ($length - 1) ) {
+
+                strtoupper(substr(PHP_OS, 0, 3)) === 'WIN' ? $destination = $destination . '\\' : $destination = $destination . '/';
+            
+            }
+
+            if ( $filename === null && is_string($origin) ) {
+
+                $filename = pathinfo($origin, PATHINFO_FILENAME);
+
+            }
+            else if ($filename === null && is_array($origin)) {
+
+                $this->fail('The file name was not specified!', 'File name not specified!', __LINE__, $gcWasEnabled);
+
+            }
+            else {
+
+                // Getting only the file name, without the extension.
+                strrpos($filename, '.') !== false ? $first = strrpos($filename, '.') : $first = strlen($filename);
+
+                $filename = substr($filename, 0, $first);
+
+            }
+
+            // GETTING THE FILE NAME TO DISPLAY IN CASE OF AN ERROR.
+            $this->error['filename'] = 'Chosen name for the converted file: ' . $filename . '.' . $extension;
+
+            $this->filename['filename'] = $filename.'.' . $extension;
+            $this->filename['path'] = $destination;
+
+            $filename = $destination . $filename . '.' . $extension;
+
+        }
+        else if ( is_array($destination) ) {
+
+            $destination = array_change_key_case($destination, CASE_LOWER);
+
+            if (array_key_exists('data', $destination)) {
+
+                if (is_string($destination['data']) && strtolower($destination['data']) !== 'blob' && strtolower($destination['data']) !== 'base64') {
+                
+                    if (is_array($origin)) {
+                
+                        if (array_key_exists('base64', $origin)) {
+                        
+                            $destination = array('data' => 'base64');
+                        
+                        }
+                        else {
+                        
+                            $destination = array('data' => 'blob');
+                        
+                        }
+
+                    }
+                    else{
+
+                        $destination = array('data' => 'blob');
+
+                    }
+
+                }
+
+            }
+            else {
+
+                if (is_array($origin)) {
+
+                    if (array_key_exists('base64', $origin)) {
+
+                        $destination = array('data' => 'base64');
+
+                    } 
+                    else {
+
+                        $destination = array('data' => 'blob');
+
+                    }
+
+                }
+                else{
+
+                    $destination = array('data' => 'blob');
+
+                }
+
+            }
+
+            if($filename !== NULL){
+
+                // Getting only the file name, without the extension.
+                strrpos($filename, '.') !== false ? $first = strrpos($filename, '.') : $first = strlen($filename);
+
+                $filename = substr($filename, 0, $first);
+
+                $filename = $filename.'.'.$extension;
+
+                $destination['filename'] = $filename;
+
+            }
+
+        }
+        else {
+
+            if (is_array($origin)) {
+
+                if (array_key_exists('base64', $origin)) {
+
+                    $destination = array('data' => 'base64');
+
+                } 
+                else {
+
+                    $destination = array('data' => 'blob');
+
+                }
+
+            }
+
+            if($filename !== NULL){
+
+                // Getting only the file name, without the extension.
+                strrpos($filename, '.') !== false ? $first = strrpos($filename, '.') : $first = strlen($filename);
+
+                $filename = substr($filename, 0, $first);
+
+                $filename = $filename.'.'.$extension;
+
+                $destination['filename'] = $filename;
+
+            }
+
+        }    
+
+        return [$destination, $filename];
+
+    }
+
     private function realpath( string $path ): string {
 
         $path = preg_replace( self::REGEX_SPACE_UNI, '', $path ) ?? $path;
@@ -1008,171 +1181,7 @@ class Imgconverter {
 
         }
 
-        // Checking if the destination directory was specified. If not, gets the directory of the original file.
-        if ($destination === null && is_string($origin)) {
-
-            $destination = dirname($origin, 1);
-        
-        }
-        
-        if ( is_string($destination) ) {
-
-            $destination = $this->realpath($destination);
-
-            // Checking if the destination directory includes the file name.
-            if (strrpos($destination, '.' . $formatconversion[$format]) !== false) {
-
-                $filename = pathinfo($destination, PATHINFO_BASENAME);
-                $destination = pathinfo($destination, PATHINFO_DIRNAME);
-
-            }
-
-            // If the destination directory does not exist, creates a new directory with the specified destination directory name.
-            if ( ! file_exists($destination) ) {
-
-                mkdir($destination, 0755, true);
-
-            }
-
-            // If the specified destination directory does not have a / at the end, adds / at the end.
-            $length = strlen($destination);
-
-            strtoupper(substr(PHP_OS, 0, 3)) === 'WIN' ? $last = strrpos($destination, '\\') : $last = strrpos($destination, '/');
-
-            if ( $last !== ($length - 1) ) {
-
-                strtoupper(substr(PHP_OS, 0, 3)) === 'WIN' ? $destination = $destination . '\\' : $destination = $destination . '/';
-            
-            }
-
-            if ( $filename === null && is_string($origin) ) {
-
-                $filename = pathinfo($origin, PATHINFO_FILENAME);
-
-            }
-            else if ($filename === null && is_array($origin)) {
-
-                $this->fail('The file name was not specified!', 'File name not specified!', __LINE__, $gcWasEnabled);
-
-            }
-            else {
-
-                // Getting only the file name, without the extension.
-                strrpos($filename, '.') !== false ? $first = strrpos($filename, '.') : $first = strlen($filename);
-
-                $filename = substr($filename, 0, $first);
-
-            }
-
-            // GETTING THE FILE NAME TO DISPLAY IN CASE OF AN ERROR.
-            $this->error['filename'] = 'Chosen name for the converted file: ' . $filename . '.' . $formatconversion[$format];
-
-            $this->filename['filename'] = $filename.'.' . $formatconversion[$format];
-            $this->filename['path'] = $destination;
-
-            $filename = $destination . $filename . '.' . $formatconversion[$format];
-
-        }
-        else if ( is_array($destination) ) {
-
-            $destination = array_change_key_case($destination, CASE_LOWER);
-
-            if (array_key_exists('data', $destination)) {
-
-                if (is_string($destination['data']) && strtolower($destination['data']) !== 'blob' && strtolower($destination['data']) !== 'base64') {
-                
-                    if (is_array($origin)) {
-                
-                        if (array_key_exists('base64', $origin)) {
-                        
-                            $destination = array('data' => 'base64');
-                        
-                        }
-                        else {
-                        
-                            $destination = array('data' => 'blob');
-                        
-                        }
-
-                    }
-                    else{
-
-                        $destination = array('data' => 'blob');
-
-                    }
-
-                }
-
-            }
-            else {
-
-                if (is_array($origin)) {
-
-                    if (array_key_exists('base64', $origin)) {
-
-                        $destination = array('data' => 'base64');
-
-                    } 
-                    else {
-
-                        $destination = array('data' => 'blob');
-
-                    }
-
-                }
-                else{
-
-                    $destination = array('data' => 'blob');
-
-                }
-
-            }
-
-            if($filename !== NULL){
-
-                // Getting only the file name, without the extension.
-                strrpos($filename, '.') !== false ? $first = strrpos($filename, '.') : $first = strlen($filename);
-
-                $filename = substr($filename, 0, $first);
-
-                $filename = $filename.'.'.$formatconversion[$format];
-
-                $destination['filename'] = $filename;
-
-            }
-
-        }
-        else {
-
-            if (is_array($origin)) {
-
-                if (array_key_exists('base64', $origin)) {
-
-                    $destination = array('data' => 'base64');
-
-                } 
-                else {
-
-                    $destination = array('data' => 'blob');
-
-                }
-
-            }
-
-            if($filename !== NULL){
-
-                // Getting only the file name, without the extension.
-                strrpos($filename, '.') !== false ? $first = strrpos($filename, '.') : $first = strlen($filename);
-
-                $filename = substr($filename, 0, $first);
-
-                $filename = $filename.'.'.$formatconversion[$format];
-
-                $destination['filename'] = $filename;
-
-            }
-
-        }
+        [$destination, $filename] = $this->resolveOutput($origin, $destination, $filename, $formatconversion[$format], $gcWasEnabled);        
 
         // Liberando memória.
         unset($length);
