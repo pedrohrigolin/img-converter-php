@@ -576,6 +576,20 @@ class Imgconverter {
         }
 
     }
+    
+    // Records the error details and throws the exception
+    private function fail(string $message, string $type, int $line, bool $gcWasEnabled = true): never {
+
+        $this->error['msg'] = 'Error message: ' . $message;
+        $this->error['etype'] = 'Error type: ' . $type;
+        $this->error['eline'] = 'Error line: ' . $line;
+
+        // Restaura o estado original do Garbage Collection
+        if ( ! $gcWasEnabled ) gc_disable();
+
+        throw new RuntimeException($message);
+
+    }    
 
     private function realpath( string $path ): string {
 
@@ -645,13 +659,7 @@ class Imgconverter {
             } 
             else {
 
-                $this->error['msg'] = 'Error message: The strict value must be true or false!';
-
-                $this->error['etype'] = 'Error type: Incorrect strict value.';
-
-                $this->error['eline'] = 'Error line: ' . (__LINE__ - 6);
-
-                throw new RuntimeException("The strict value must be true or false!");
+                $this->fail('The strict value must be true or false!', 'Incorrect strict value.', __LINE__);
 
             }
 
@@ -666,13 +674,7 @@ class Imgconverter {
             } 
             else {
 
-                $this->error['msg'] = 'Error message: The brightness value must be numeric!';
-
-                $this->error['etype'] = 'Error type: Incorrect brightness value.';
-
-                $this->error['eline'] = 'Error line: ' . (__LINE__ - 6);
-
-                throw new RuntimeException("The brightness value must be numeric!");
+                $this->fail('The brightness value must be numeric!', 'Incorrect brightness value.', __LINE__);
 
             }
         }
@@ -694,13 +696,7 @@ class Imgconverter {
             } 
             else if ( strtolower($config['library']) !== 'gd' && strtolower($config['library']) !== 'imagick' ) {
 
-                $this->error['msg'] = 'Error message: Incorrect library name!';
-
-                $this->error['etype'] = 'Error type: Incorrect name.';
-
-                $this->error['eline'] = 'Error line: ' . (__LINE__ - 3);
-
-                throw new RuntimeException("Incorrect library name!");
+                $this->fail('Incorrect library name!', 'Incorrect name.', __LINE__);
 
             } 
             else {
