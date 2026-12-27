@@ -885,6 +885,16 @@ class Imgconverter {
         $quality     ??= (int) ($this->params['quality'] ?? 100);
         $delete      ??= (bool) $this->params['delete'];
         $background  ??= $this->params['background'] ?: '';
+
+        // The file name cannot contain directories
+        if ($filename !== null && strpbrk($filename, '/\\') !== false) {
+
+            // Restaura o estado original do Garbage Collection
+            if ( ! $gcWasEnabled ) gc_disable();
+
+            throw new InvalidArgumentException("The parameter \$filename cannot contain slashes.");
+
+        }
         
         // Resetting the error message.
         foreach ($this->error as $index => $key) { $this->error[$index] = ''; }
