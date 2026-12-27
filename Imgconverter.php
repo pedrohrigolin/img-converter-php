@@ -1664,61 +1664,7 @@ class Imgconverter {
                 else
                     $this->error['background'] = '';
 
-                $image->setFormat($formatconversion[$format]);
-
-                $image->setCompressionQuality($quality);
-
-                if ($formatconversion[$format] === 'pdf') {
-
-                    if ( is_array($destination) )
-                        $imageBlob = $image->getImageBlob();
-                    else
-                        $image->writeImage($filename);
-
-                }
-                else {
-
-                    if ($formatconversion[$format] === 'ico') {
-                    
-                        if ($image->getImageHeight() > 256 || $image->getImageWidth() > 256) {
-
-                            // Checking if the height or width is greater than the maximum of 256 allowed by the .ico format
-                            // and redefining if it is greater.
-                            $image->getImageHeight() > 256 ? $height = 256 : $height = $image->getImageHeight();
-                            $image->getImageWidth() > 256 ? $width = 256 : $width = $image->getImageWidth();
-
-                            // Setting the image proportion.
-                            $image->getImageHeight() >= $image->getImageWidth() ? $proportion = round($image->getImageHeight() / $image->getImageWidth(), 2) : $proportion = round($image->getImageWidth() / $image->getImageHeight(), 2);
-
-                            // Adjusting the image proportion.
-                            $image->getImageHeight() >= $image->getImageWidth() ? $width = round($height / $proportion) : $height = round($width / $proportion);
-
-                            $image->adaptiveResizeImage(max(1, (int) $width), max(1, (int) $height), true);
-
-                            // Liberando memória.
-                            unset($height);
-                            unset($width);
-                            unset($proportion);
-                            gc_collect_cycles();
-
-                        }
-
-                    }
-
-                    $imageBlob = $image->getImageBlob();
-
-                    if ( ! is_array($destination) ) {
-
-                        // Saving the image.
-                        file_put_contents($filename, $imageBlob);
-                        
-                        // Liberando memória.
-                        unset($imageBlob);
-                        gc_collect_cycles();
-
-                    }
-
-                }
+                $imageBlob = $this->encodeImageImagick($image, $formatconversion[$format], $quality, is_array($destination) ? null : $filename);
 
             }
             finally {
@@ -2369,6 +2315,56 @@ class Imgconverter {
         };
 
     }
+    
+    // Saves the image to $filename, or returns its content when $filename is null
+    private function encodeImageImagick(Imagick $image, string $format, int $quality, ?string $filename): ?string {
+
+        $image->setFormat($format);
+        $image->setCompressionQuality($quality);
+
+        if ($format === 'pdf' && $filename !== null) {
+
+            $image->writeImage($filename);
+            return null;
+
+        }
+
+        if ($format === 'ico') {
+        
+            if ($image->getImageHeight() > 256 || $image->getImageWidth() > 256) {
+
+                // Checking if the height or width is greater than the maximum of 256 allowed by the .ico format
+                // and redefining if it is greater.
+                $image->getImageHeight() > 256 ? $height = 256 : $height = $image->getImageHeight();
+                $image->getImageWidth() > 256 ? $width = 256 : $width = $image->getImageWidth();
+
+                // Setting the image proportion.
+                $image->getImageHeight() >= $image->getImageWidth() ? $proportion = round($image->getImageHeight() / $image->getImageWidth(), 2) : $proportion = round($image->getImageWidth() / $image->getImageHeight(), 2);
+
+                // Adjusting the image proportion.
+                $image->getImageHeight() >= $image->getImageWidth() ? $width = round($height / $proportion) : $height = round($width / $proportion);
+
+                $image->adaptiveResizeImage(max(1, (int) $width), max(1, (int) $height), true);
+
+                // Liberando memória.
+                unset($height);
+                unset($width);
+                unset($proportion);
+                gc_collect_cycles();
+
+            }
+
+        }
+
+        $imageBlob = $image->getImageBlob();
+
+        if ($filename === null) return $imageBlob;
+
+        file_put_contents($filename, $imageBlob);
+
+        return null;
+
+    }    
 
     // Places the image, centred, over a canvas filled with the background colour
     private function composeImagick(Imagick $image, string $format, ImagickPixel|string $background): Imagick {
