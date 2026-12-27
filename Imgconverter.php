@@ -835,16 +835,7 @@ class Imgconverter {
             } 
             else {
 
-                $this->error['msg'] = 'Error message: Image manipulation library (Imagick or GD Image) not available!';
-
-                $this->error['etype'] = 'Error type: No image manipulation library available!';
-
-                $this->error['eline'] = 'Error line: ' . (__LINE__ - 3);
-
-                // Restaura o estado original do Garbage Collection
-                if ( ! $gcWasEnabled ) gc_disable();
-
-                throw new RuntimeException("Image manipulation library (Imagick or GD Image) not available!");
+                $this->fail('Image manipulation library (Imagick or GD Image) not available!', 'No image manipulation library available!', __LINE__, $gcWasEnabled);
 
             }
 
@@ -855,45 +846,18 @@ class Imgconverter {
 
             if ( $library === 'gd' && !extension_loaded('gd') ) {
                 
-                $this->error['msg'] = 'Error message: GD Image library not available! Try to use Imagick library.';
-                
-                $this->error['etype'] = 'Error type: Image manipulation library (GD Image) not available!';
-                
-                $this->error['eline'] = 'Error line: ' . (__LINE__ - 3);
-                
-                // Restaura o estado original do Garbage Collection
-                if ( ! $gcWasEnabled ) gc_disable();
-                
-                throw new RuntimeException("GD Image library not available! Try to use Imagick library.");
+                $this->fail('GD Image library not available! Try to use Imagick library.', 'Image manipulation library (GD Image) not available!', __LINE__, $gcWasEnabled);
 
             } 
             else if ( $library === 'imagick' && !extension_loaded('imagick') ) {
 
-                $this->error['msg'] = 'Error message: Imagick library not available! Try to use GD Image library.';
-
-                $this->error['etype'] = 'Error type: Image manipulation library (Imagick) not available!';
-
-                $this->error['eline'] = 'Error line: ' . (__LINE__ - 3);
-
-                // Restaura o estado original do Garbage Collection
-                if ( ! $gcWasEnabled ) gc_disable();
-
-                throw new RuntimeException("Imagick library not available! Try to use GD Image library.");
+                $this->fail('Imagick library not available! Try to use GD Image library.', 'Image manipulation library (Imagick) not available!', __LINE__, $gcWasEnabled);
 
 
             } 
             else if ( $library !== 'gd' && $library !== 'imagick' ) {
 
-                $this->error['msg'] = 'Error message: Incorrect library name!';
-
-                $this->error['etype'] = 'Error type: Incorrect name.';
-
-                $this->error['eline'] = 'Error line: ' . (__LINE__ - 3);
-
-                // Restaura o estado original do Garbage Collection
-                if ( ! $gcWasEnabled ) gc_disable();
-
-                throw new RuntimeException("Incorrect library name!");
+                $this->fail('Incorrect library name!', 'Incorrect name.', __LINE__, $gcWasEnabled);
 
             }
 
