@@ -1808,41 +1808,7 @@ class Imgconverter {
 
                 }
 
-                if (is_array($origin)) {
-
-                    if ( array_key_exists('base64', $origin) )
-                        $image = imagecreatefromstring($origin['base64']);
-                    else
-                        $image = imagecreatefromstring($origin['blob']);
-
-                }
-                else {
-
-                    switch ($mime) {
-
-                        case 'png':
-                            $image = imagecreatefrompng($origin);
-                            break;
-
-                        case 'gif':
-                            $image = imagecreatefromgif($origin);
-                            break;
-
-                        case 'jpg':
-                            $image = imagecreatefromjpeg($origin);
-                            break;
-
-                        case 'webp':
-                            $image = imagecreatefromwebp($origin);
-                            break;
-
-                        case 'avif':
-                            $image = imagecreatefromavif($origin);
-                            break;
-
-                    }
-
-                }
+                $image = $this->loadImageGd($origin, $mime);
 
                 imagepalettetotruecolor($image);
 
@@ -1870,41 +1836,7 @@ class Imgconverter {
 
                 $quality = max(0, min(100, $quality)); // Ensure quality is between 0 and 100
 
-                if (is_array($origin)) {
-
-                    if ( array_key_exists('base64', $origin) )
-                        $image = imagecreatefromstring($origin['base64']);
-                    else
-                        $image = imagecreatefromstring($origin['blob']);
-
-                }
-                else {
-
-                    switch ($mime) {
-
-                        case 'png':
-                            $image = imagecreatefrompng($origin);
-                            break;
-
-                        case 'gif':
-                            $image = imagecreatefromgif($origin);
-                            break;
-
-                        case 'jpg':
-                            $image = imagecreatefromjpeg($origin);
-                            break;
-
-                        case 'webp':
-                            $image = imagecreatefromwebp($origin);
-                            break;
-
-                        case 'avif':
-                            $image = imagecreatefromavif($origin);
-                            break;
-
-                    }
-
-                }
+                $image = $this->loadImageGd($origin, $mime);
 
                 imagepalettetotruecolor($image);
 
@@ -2555,7 +2487,36 @@ class Imgconverter {
 
         return $brightness > $this->brightness ? [0, 0, 0] : [255, 255, 255];
 
-    }    
+    }
+    
+    // Creates a GD image from a file path or from blob/base64 data
+    private function loadImageGd(string|array $origin, ?string $mime): GdImage {
+
+        if (is_array($origin)) {
+
+            $image = imagecreatefromstring($origin['base64'] ?? $origin['blob']);
+
+        }
+        else {
+
+            $image = match ($mime) {
+                'png'  => imagecreatefrompng($origin),
+                'gif'  => imagecreatefromgif($origin),
+                'jpg'  => imagecreatefromjpeg($origin),
+                'webp' => imagecreatefromwebp($origin),
+                'avif' => imagecreatefromavif($origin),
+                default => false,
+            };
+
+        }
+
+        if ($image === false) {
+            throw new RuntimeException('The Gd library could not read the image.');
+        }
+
+        return $image;
+
+    }
 
     // Returns black for light images and white for dark ones, as [r, g, b]
     private function getAutoBackgroundGd(GdImage $image): array {
