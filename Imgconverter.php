@@ -1736,7 +1736,7 @@ class Imgconverter {
                             // Adjusting the image proportion.
                             $image->getImageHeight() >= $image->getImageWidth() ? $width = round($height / $proportion) : $height = round($width / $proportion);
 
-                            $image->adaptiveResizeImage($width, $height, true);
+                            $image->adaptiveResizeImage(max(1, (int) $width), max(1, (int) $height), true);
 
                             // Liberando memória.
                             unset($height);
