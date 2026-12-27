@@ -947,16 +947,7 @@ class Imgconverter {
                 // Checking if the file format is accepted.
                 if ( ! in_array( $mimeType, $mimetypes ) ) {
 
-                    $this->error['msg'] = 'Error message: The original file format is not accepted!';
-
-                    $this->error['etype'] = 'Error type: File format not accepted!';
-
-                    $this->error['eline'] = 'Error line: ' . (__LINE__ - 3);
-
-                    // Restaura o estado original do Garbage Collection
-                    if ( ! $gcWasEnabled ) gc_disable();
-
-                    throw new RuntimeException("The original file format is not accepted!");
+                    $this->fail('The original file format is not accepted!', 'File format not accepted!', __LINE__, $gcWasEnabled);
 
                 }
 
@@ -971,16 +962,7 @@ class Imgconverter {
             } 
             else {
 
-                $this->error['msg'] = 'Error message: The array provided in the first parameter does not contain the blob or base64 key!';
-                
-                $this->error['etype'] = 'Error type: Invalid array!';
-
-                $this->error['eline'] = 'Error line: ' . (__LINE__ - 3);
-
-                // Restaura o estado original do Garbage Collection
-                if ( ! $gcWasEnabled ) gc_disable();
-               
-                throw new RuntimeException("The array provided in the first parameter does not contain the blob or base64 key!");
+                $this->fail('The array provided in the first parameter does not contain the blob or base64 key!', 'Invalid array!', __LINE__, $gcWasEnabled);
             
             }
             
@@ -994,16 +976,7 @@ class Imgconverter {
             // Checking if the file exists.
             if ( ! file_exists($origin) && is_string($origin) ) {
 
-                $this->error['msg'] = 'Error message: The specified file does not exist!';
-                
-                $this->error['etype'] = 'Error type: File not found!';
-                
-                $this->error['eline'] = 'Error line: ' . (__LINE__ - 3);
-                
-                // Restaura o estado original do Garbage Collection
-                if ( ! $gcWasEnabled ) gc_disable();
-                
-                throw new RuntimeException("The specified file does not exist!");
+                $this->fail('The specified file does not exist!', 'File not found!', __LINE__, $gcWasEnabled);
 
             }
 
@@ -1013,16 +986,7 @@ class Imgconverter {
             // Checking if the file format is accepted.
             if ( ! in_array( mime_content_type($origin), $mimetypes ) ) {
 
-                $this->error['msg'] = 'Error message: The original file format is not accepted!';
-
-                $this->error['etype'] = 'Error type: File format not accepted!';
-
-                $this->error['eline'] = 'Error line: ' . (__LINE__ - 3);
-
-                // Restaura o estado original do Garbage Collection
-                if ( ! $gcWasEnabled ) gc_disable();
-
-                throw new RuntimeException("The original file format is not accepted!");
+                $this->fail('The original file format is not accepted!', 'File format not accepted!', __LINE__, $gcWasEnabled);
 
             }
 
@@ -1038,16 +1002,7 @@ class Imgconverter {
         // Checking if the conversion format is accepted.
         if ( ! in_array( $format, array_keys($formatconversion) ) ) {
 
-            $this->error['msg'] = 'Error message: The specified conversion format is not accepted!';
-            
-            $this->error['etype'] = 'Error type: Conversion format not accepted!';
-            
-            $this->error['eline'] = 'Error line: ' . (__LINE__ - 3);
-
-            // Restaura o estado original do Garbage Collection
-            if ( ! $gcWasEnabled ) gc_disable();
-            
-            throw new RuntimeException("The specified conversion format is not accepted!");
+            $this->fail('The specified conversion format is not accepted!', 'Conversion format not accepted!', __LINE__, $gcWasEnabled);
 
         }
 
@@ -1095,16 +1050,7 @@ class Imgconverter {
             }
             else if ($filename === null && is_array($origin)) {
 
-                $this->error['msg'] = 'Error message: The file name was not specified!';
-                
-                $this->error['etype'] = 'Error type: File name not specified!';
-                
-                $this->error['eline'] = 'Error line: ' . (__LINE__ - 3);
-                
-                // Restaura o estado original do Garbage Collection
-                if ( ! $gcWasEnabled ) gc_disable();
-
-                throw new RuntimeException("The file name was not specified!");
+                $this->fail('The file name was not specified!', 'File name not specified!', __LINE__, $gcWasEnabled);
 
             }
             else {
