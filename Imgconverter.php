@@ -576,545 +576,6 @@ class Imgconverter {
         }
 
     }
-    
-    // Records the error details and throws the exception
-    private function fail(string $message, string $type, int $line, bool $gcWasEnabled = true): never {
-
-        $this->error['msg'] = 'Error message: ' . $message;
-        $this->error['etype'] = 'Error type: ' . $type;
-        $this->error['eline'] = 'Error line: ' . $line;
-
-        // Restaura o estado original do Garbage Collection
-        if ( ! $gcWasEnabled ) gc_disable();
-
-        throw new RuntimeException($message);
-
-    }    
-
-    // Returns the configured library or detects one
-    private function resolveLibrary(bool $gcWasEnabled): string {
-
-        $library = $this->library;
-
-        if ( $library === null ) {
-
-            if ( extension_loaded('imagick') ) {
-
-                $library = 'imagick';
-
-            }
-            else if ( extension_loaded('gd') ) {
-
-                $library = 'gd';
-
-            }
-            else {
-
-                $this->fail('Image manipulation library (Imagick or GD Image) not available!', 'No image manipulation library available!', __LINE__, $gcWasEnabled);
-
-            }
-
-        }
-        else {
-
-            if ( $library === 'gd' && !extension_loaded('gd') ) {
-
-                $this->fail('GD Image library not available! Try to use Imagick library.', 'Image manipulation library (GD Image) not available!', __LINE__, $gcWasEnabled);
-
-            }
-            else if ( $library === 'imagick' && !extension_loaded('imagick') ) {
-
-                $this->fail('Imagick library not available! Try to use GD Image library.', 'Image manipulation library (Imagick) not available!', __LINE__, $gcWasEnabled);
-
-            }
-            else if ( $library !== 'gd' && $library !== 'imagick' ) {
-
-                $this->fail('Incorrect library name!', 'Incorrect name.', __LINE__, $gcWasEnabled);
-
-            }
-
-            $this->error['libraryc'] = 'Chosen library: ' . ucfirst($library);
-
-        }
-
-        $this->error['libraryu'] = 'Used library: ' . ucfirst($library);
-
-        return $library;
-
-    }
-
-    // Defines where the converted file goes. Returns [destination, filename]
-    private function resolveOutput(string|array $origin, string|array|null $destination, ?string $filename, string $extension, bool $gcWasEnabled): array {
-
-        // Checking if the destination directory was specified. If not, gets the directory of the original file.
-        if ($destination === null && is_string($origin)) {
-
-            $destination = dirname($origin, 1);
-        
-        }
-        
-        if ( is_string($destination) ) {
-
-            $destination = $this->realpath($destination);
-
-            // Checking if the destination directory includes the file name.
-            if (strrpos($destination, '.' . $extension) !== false) {
-
-                $filename = pathinfo($destination, PATHINFO_BASENAME);
-                $destination = pathinfo($destination, PATHINFO_DIRNAME);
-
-            }
-
-            // If the destination directory does not exist, creates a new directory with the specified destination directory name.
-            if ( ! file_exists($destination) ) {
-
-                mkdir($destination, 0755, true);
-
-            }
-
-            // If the specified destination directory does not have a / at the end, adds / at the end.
-            $length = strlen($destination);
-
-            strtoupper(substr(PHP_OS, 0, 3)) === 'WIN' ? $last = strrpos($destination, '\\') : $last = strrpos($destination, '/');
-
-            if ( $last !== ($length - 1) ) {
-
-                strtoupper(substr(PHP_OS, 0, 3)) === 'WIN' ? $destination = $destination . '\\' : $destination = $destination . '/';
-            
-            }
-
-            if ( $filename === null && is_string($origin) ) {
-
-                $filename = pathinfo($origin, PATHINFO_FILENAME);
-
-            }
-            else if ($filename === null && is_array($origin)) {
-
-                $this->fail('The file name was not specified!', 'File name not specified!', __LINE__, $gcWasEnabled);
-
-            }
-            else {
-
-                // Getting only the file name, without the extension.
-                $filename = $this->removeFormatExtension($filename);
-
-            }
-
-            // GETTING THE FILE NAME TO DISPLAY IN CASE OF AN ERROR.
-            $this->error['filename'] = 'Chosen name for the converted file: ' . $filename . '.' . $extension;
-
-            $this->filename['filename'] = $filename.'.' . $extension;
-            $this->filename['path'] = $destination;
-
-            $filename = $destination . $filename . '.' . $extension;
-
-        }
-        else if ( is_array($destination) ) {
-
-            $destination = array_change_key_case($destination, CASE_LOWER);
-
-            if (array_key_exists('data', $destination)) {
-
-                if (is_string($destination['data']) && strtolower($destination['data']) !== 'blob' && strtolower($destination['data']) !== 'base64') {
-                
-                    if (is_array($origin)) {
-                
-                        if (array_key_exists('base64', $origin)) {
-                        
-                            $destination = array('data' => 'base64');
-                        
-                        }
-                        else {
-                        
-                            $destination = array('data' => 'blob');
-                        
-                        }
-
-                    }
-                    else{
-
-                        $destination = array('data' => 'blob');
-
-                    }
-
-                }
-
-            }
-            else {
-
-                if (is_array($origin)) {
-
-                    if (array_key_exists('base64', $origin)) {
-
-                        $destination = array('data' => 'base64');
-
-                    } 
-                    else {
-
-                        $destination = array('data' => 'blob');
-
-                    }
-
-                }
-                else{
-
-                    $destination = array('data' => 'blob');
-
-                }
-
-            }
-
-            if($filename !== NULL){
-
-                // Getting only the file name, without the extension.
-                $filename = $this->removeFormatExtension($filename);
-
-                $filename = $filename.'.'.$extension;
-
-                $destination['filename'] = $filename;
-
-            }
-
-        }
-        else {
-
-            if (is_array($origin)) {
-
-                if (array_key_exists('base64', $origin)) {
-
-                    $destination = array('data' => 'base64');
-
-                } 
-                else {
-
-                    $destination = array('data' => 'blob');
-
-                }
-
-            }
-
-            if($filename !== NULL){
-
-                // Getting only the file name, without the extension.
-                $filename = $this->removeFormatExtension($filename);
-
-                $filename = $filename.'.'.$extension;
-
-                $destination['filename'] = $filename;
-
-            }
-
-        }    
-
-        return [$destination, $filename];
-
-    }
-
-    // Removes the extension only when it is a known format, so "photo.v2" is kept
-    private function removeFormatExtension(string $filename): string {
-
-        $extension = pathinfo($filename, PATHINFO_EXTENSION);
-
-        if ( ! array_key_exists(strtolower($extension), self::FORMATS) ) return $filename;
-
-        return substr($filename, 0, -(strlen($extension) + 1));
-
-    }    
-
-    // Returns the chosen library if it can convert, or the other one when strict mode is off
-    private function ensureLibraryCanConvert(string $library, ?string $mime, string $format, array $gdformats, array $imagickformats, bool $gcWasEnabled): string {
-
-        $can = [
-
-            'gd' => extension_loaded('gd') && in_array($mime, $gdformats['read']) && in_array($format, $gdformats['create']),
-
-            'imagick' => extension_loaded('imagick') && in_array(strtoupper($format), $imagickformats),
-
-        ];
-
-        if ($can[$library]) return $library;
-
-        $other = $library === 'gd' ? 'imagick' : 'gd';
-
-        if ( ! $can[$other] ) {
-
-            $this->fail('Image manipulation library (Imagick or GD Image) not available!', 'No image manipulation library available!', __LINE__, $gcWasEnabled);
-
-        }
-
-        if ($this->strict !== false) {
-
-            $name = ucfirst($library);
-            $otherName = ucfirst($other);
-
-            $this->fail("The $name library cannot convert the image, try to use $otherName!", 'Cannot convert image!', __LINE__, $gcWasEnabled);
-
-        }
-
-        $this->error['libraryu'] = 'Used library: ' . ucfirst($other);
-
-        return $other;
-
-    }
-
-    // Converts using Imagick. Returns the content when the destination is an array
-    private function convertWithImagick(string|array $origin, string $format, int $quality, string $background, string|array|null $destination, ?string $filename): ?string {
-        
-        unset($imagickformats);
-        gc_collect_cycles();
-        
-        $quality = max( 1, min(100, $quality) ); // Ensure quality is between 1 and 100
-
-        $image = new Imagick();
-
-        try {
-
-            if ( is_array($origin) ) {
-            
-                if ( array_key_exists('base64', $origin) ) {
-            
-                    $image->readImageBlob( $origin['base64'] );
-            
-                }
-                else {
-            
-                    $image->readImageBlob( $origin['blob'] );
-            
-                }
-            
-            }
-            else {
-            
-                $image->readImage($origin);
-            
-            }
-
-            if ( ! in_array($format, self::TRANSPARENT_FORMATS) ) {
-                
-                if ( $image->getImageAlphaChannel() || $format === 'pdf' ) {
-
-                    $background === '' ?: $background = $this->cssColorToRgb($background);
-
-                    $background === '' ?: $background = 'rgb(' . implode(',', $background) . ')';
-
-                    if ( $background !== '' && class_exists('ImagickPixel') ) {
-
-                        $imPixel = new ImagickPixel();
-                    
-                    }
-
-                    if ( isset($imPixel) && $imPixel->setColor($background) ) {
-
-                        $background = $imPixel;
-                    
-                    }
-                    
-                    if ($background === '') {
-
-                        $rgb = implode(',', $this->getAutoBackgroundImagick($image));
-
-                        $background = new ImagickPixel("rgb($rgb)");
-
-                    }
-
-                    $newImage = $this->composeImagick($image, $format, $background);
-
-                    // Replaces the original image with the new image
-                    $image = $newImage;
-
-                    // Liberando memória.
-                    if(isset($imPixel)){
-
-                        $imPixel->clear();
-                    
-                        $imPixel->destroy();
-                        
-                        unset($imPixel);
-                    
-                    }
-
-                    unset($background);
-                    unset($width);
-                    unset($height);
-                    gc_collect_cycles();
-
-                    
-                }
-                else
-                    $this->error['background'] = '';
-                
-            }
-            else
-                $this->error['background'] = '';
-
-            $imageBlob = $this->encodeImageImagick($image, $format, $quality, is_array($destination) ? null : $filename);
-
-        }
-        finally {
-            
-            $image->clear();
-            $image->destroy();
-
-            unset($image);
-
-            if (isset($newImage)) {
-                $newImage->clear();
-                $newImage->destroy();
-                unset($newImage);
-            }
-
-            gc_collect_cycles();
-            
-        }
-
-        return $imageBlob;
-
-    }
-
-    // Converts using GD. Returns the content when the destination is an array
-    private function convertWithGd(string|array $origin, ?string $mime, string $format, int $quality, string $background, string|array|null $destination, ?string $filename): ?string {
-        
-        // Limpando a memória.
-        unset($gdformats);
-        gc_collect_cycles();
-
-        if ($format === 'png') {
-
-            // Setting the quality number for png.
-            if ( ! extension_loaded('zlib') ) {
-
-                $quality = max(0, min(100, $quality)); // Ensure quality is between 0 and 100
-
-                $quality = ($quality === 0) ? 9 : round(9 - round($quality / 10));
-
-            }
-            else {
-
-                $quality = max(0, min(100, $quality)); // Ensure quality is between 0 and 100
-
-                $quality = ($quality === 0) ? 9 : round(9 - (round($quality / 10) - 1));
-
-                $quality = max(0, min(9, $quality)); // Ensure quality is between 0 and 9
-
-            }
-
-            $image = $this->loadImageGd($origin, $mime);
-
-            imagepalettetotruecolor($image);
-
-            imagesavealpha($image, true);
-            imagealphablending($image, false);
-
-            if ( is_array($destination) ) $filename = null;
-
-            $imageBlob = $this->encodeImageGd($image, 'png', $quality, $filename);
-
-            // Limpando a memória.
-            imagedestroy($image);
-            unset($image);
-            gc_collect_cycles();
-
-        } 
-        else {
-
-            $quality = max(0, min(100, $quality)); // Ensure quality is between 0 and 100
-
-            $image = $this->loadImageGd($origin, $mime);
-
-            imagepalettetotruecolor($image);
-
-            // Getting the predominant color in the image to define the background color.
-            // Although gif accepts transparency, it does not work with gd image, so transparency is removed.
-            if ( $this->hasTransparencyTrueColor($image) ) {
-
-                if ($format === 'gif' || !in_array($format, self::TRANSPARENT_FORMATS)) {
-                   
-                    $background === '' ?: $background = $this->cssColorToRgb($background);
-
-                    $fill = $background === '' ? $this->getAutoBackgroundGd($image) : $background;
-
-                    $width = imagesx($image);
-                    $height = imagesy($image);
-
-                    $newImage = imagecreatetruecolor($width, $height);
-                    imagefill($newImage, 0, 0, imagecolorallocate($newImage, $fill[0], $fill[1], $fill[2]));
-
-                    // Copies the image to the new image, preserving transparency
-                    imagecopy($newImage, $image, 0, 0, 0, 0, $width, $height);
-
-                    $image = $newImage;
-
-                    unset($newImage);
-                    unset($width);
-                    unset($height);
-                    unset($background);
-                    gc_collect_cycles();
-
-                }
-                else {
-
-                    imagealphablending($image, false);
-                    imagesavealpha($image, true);
-
-                    $this->error['background'] = '';
-
-                }
-
-            }
-            else {
-
-                $this->error['background'] = '';
-
-            }
-
-            if ( is_array($destination) ) $filename = null;
-
-            $imageBlob = $this->encodeImageGd($image, $format, $quality, $filename);
-
-            imagedestroy($image);
-            unset($image);
-            gc_collect_cycles();
-
-        }
-
-        return $imageBlob;
-
-    }
-
-    // Keeps the libraries for getLibraries() and clears the error details
-    private function storeLibrariesAndResetErrors(): void {
-
-        $this->getLibs['chosenLibrary'] = trim(preg_replace('/^.+?:\s*/m', '', $this->error['libraryc']));
-        $this->getLibs['usedLibrary'] = trim(preg_replace('/^.+?:\s*/m', '', $this->error['libraryu']));
-
-        foreach ($this->error as $index => $key) { $this->error[$index] = ''; }
-
-    }    
-
-    private function realpath( string $path ): string {
-
-        $path = preg_replace( self::REGEX_SPACE_UNI, '', $path ) ?? $path;
-
-        $os = strtoupper( substr( PHP_OS, 0, 3 ) );
-
-        if( $os === 'WIN' ){
-            
-            $regex = '/^\/+|.+?\K\/+|\/+$/m';
-
-            $path = preg_replace($regex, '\\', $path);
-
-        } 
-        else{
-            
-            $regex = '/^\\\\+|.+?\K\\\\+|\\\\$/m';
-
-            $path = preg_replace($regex, '/', $path);
-
-        }
-
-        return $path;
-
-    }
 
     /**
      * Initialize. It's possible to define some vars used in the convert function with this method.
@@ -1555,6 +1016,59 @@ class Imgconverter {
     }
 
     /**
+     * Returns the available formats and libraries.
+     *
+     * @author	Pedro Rigolin
+     * @since	v0.0.1
+     * @version	v1.0.0	Friday, March 14th, 2025.
+     * @access	public
+     * @return	array
+     */
+    public function availableFormats() : array{
+
+        // Getting the formats supported by the gd extension.
+        if (extension_loaded('gd')) {
+            $gdformats = $this->getGdFormats();
+        }
+
+        // Getting the formats supported by Imagick, if the extension is available.
+        if (extension_loaded('imagick')) {
+            $imagickformats = array_intersect(array_map('strtolower', Imagick::queryFormats()), self::FORMATS);
+        }
+
+        $formats = [];
+
+        if(isset($gdformats)){
+            $formats['gd']['read'] = preg_grep('/^\s*$/m', $gdformats['read'], PREG_GREP_INVERT);
+            $formats['gd']['write'] = preg_grep('/^\s*$/m', $gdformats['create'], PREG_GREP_INVERT);
+        }
+
+        if(isset($imagickformats)){
+            $formats['imagick'] = $imagickformats;
+        }
+
+        return $formats;
+
+    }
+
+    /**
+     * Return a array contain the chosen library and used library on convert image.
+     *
+     * @author	Pedro Rigolin
+     * @since	v0.0.1
+     * @version	v1.0.0	Friday, March 14th, 2025.
+     * @access	public
+     * @return	array
+     */
+    public function getLibraries() : array{
+        return $this->getLibs;
+    }
+
+    public function getFilename() : ?array {
+        return $this->filename;
+    }
+
+    /**
      * Prints the error message or return json contain the errors.
      * In case of doubt, follow the link to see documentation:
      * https://github.com/pedrohrigolin/Img-Converter-PHP
@@ -1602,125 +1116,842 @@ class Imgconverter {
         }
     }
 
-    /**
-     * Return a array contain the chosen library and used library on convert image.
-     *
-     * @author	Pedro Rigolin
-     * @since	v0.0.1
-     * @version	v1.0.0	Friday, March 14th, 2025.
-     * @access	public
-     * @return	array
-     */
-    public function getLibraries() : array{
-        return $this->getLibs;
-    }
+    // Returns the configured library or detects one
+    private function resolveLibrary(bool $gcWasEnabled): string {
 
-    /**
-     * Returns the available formats and libraries.
-     *
-     * @author	Pedro Rigolin
-     * @since	v0.0.1
-     * @version	v1.0.0	Friday, March 14th, 2025.
-     * @access	public
-     * @return	array
-     */
-    public function availableFormats() : array{
+        $library = $this->library;
 
-        // Getting the formats supported by the gd extension.
-        if (extension_loaded('gd')) {
-            $gdformats = $this->getGdFormats();
-        }
+        if ( $library === null ) {
 
-        // Getting the formats supported by Imagick, if the extension is available.
-        if (extension_loaded('imagick')) {
-            $imagickformats = array_intersect(array_map('strtolower', Imagick::queryFormats()), self::FORMATS);
-        }
+            if ( extension_loaded('imagick') ) {
 
-        $formats = [];
+                $library = 'imagick';
 
-        if(isset($gdformats)){
-            $formats['gd']['read'] = preg_grep('/^\s*$/m', $gdformats['read'], PREG_GREP_INVERT);
-            $formats['gd']['write'] = preg_grep('/^\s*$/m', $gdformats['create'], PREG_GREP_INVERT);
-        }
+            }
+            else if ( extension_loaded('gd') ) {
 
-        if(isset($imagickformats)){
-            $formats['imagick'] = $imagickformats;
-        }
+                $library = 'gd';
 
-        return $formats;
+            }
+            else {
 
-    }
+                $this->fail('Image manipulation library (Imagick or GD Image) not available!', 'No image manipulation library available!', __LINE__, $gcWasEnabled);
 
-    private function hueToRgb($p, $q, $t) {
-
-        if ($t < 0) $t += 1;
-
-        if ($t > 1) $t -= 1;
-
-        if ($t < 1/6) return $p + ($q - $p) * 6 * $t;
-
-        if ($t < 1/2) return $q;
-
-        if ($t < 2/3) return $p + ($q - $p) * (2/3 - $t) * 6;
-
-        return $p;
-
-    }
-
-    private function hslToRgb($h, $s, $l) {
-
-        $h /= 360;
-        $s /= 100;
-        $l /= 100;
-
-        if ($s == 0) {
-
-            $r = $g = $b = $l * 255;
+            }
 
         }
         else {
 
-            $q = $l < 0.5 ? $l * (1 + $s) : $l + $s - $l * $s;
+            if ( $library === 'gd' && !extension_loaded('gd') ) {
 
-            $p = 2 * $l - $q;
+                $this->fail('GD Image library not available! Try to use Imagick library.', 'Image manipulation library (GD Image) not available!', __LINE__, $gcWasEnabled);
 
+            }
+            else if ( $library === 'imagick' && !extension_loaded('imagick') ) {
 
-            $r = $this->hueToRgb($p, $q, $h + 1/3);
+                $this->fail('Imagick library not available! Try to use GD Image library.', 'Image manipulation library (Imagick) not available!', __LINE__, $gcWasEnabled);
 
-            $g = $this->hueToRgb($p, $q, $h);
+            }
+            else if ( $library !== 'gd' && $library !== 'imagick' ) {
 
-            $b = $this->hueToRgb($p, $q, $h - 1/3);
+                $this->fail('Incorrect library name!', 'Incorrect name.', __LINE__, $gcWasEnabled);
+
+            }
+
+            $this->error['libraryc'] = 'Chosen library: ' . ucfirst($library);
 
         }
 
-        return [round($r * 255), round($g * 255), round($b * 255)];
+        $this->error['libraryu'] = 'Used library: ' . ucfirst($library);
+
+        return $library;
 
     }
 
-    private function hexToRgb($hex) {
+    // Returns the chosen library if it can convert, or the other one when strict mode is off
+    private function ensureLibraryCanConvert(string $library, ?string $mime, string $format, array $gdformats, array $imagickformats, bool $gcWasEnabled): string {
 
-        $hex = str_replace('#', '', $hex);
+        $can = [
 
-        if (strlen($hex) == 3) {
+            'gd' => extension_loaded('gd') && in_array($mime, $gdformats['read']) && in_array($format, $gdformats['create']),
 
-            $r = hexdec( substr($hex, 0, 1) . substr($hex, 0, 1) );
+            'imagick' => extension_loaded('imagick') && in_array(strtoupper($format), $imagickformats),
 
-            $g = hexdec( substr($hex, 1, 1) . substr($hex, 1, 1) );
+        ];
 
-            $b = hexdec( substr($hex, 2, 1) . substr($hex, 2, 1) );
+        if ($can[$library]) return $library;
+
+        $other = $library === 'gd' ? 'imagick' : 'gd';
+
+        if ( ! $can[$other] ) {
+
+            $this->fail('Image manipulation library (Imagick or GD Image) not available!', 'No image manipulation library available!', __LINE__, $gcWasEnabled);
+
+        }
+
+        if ($this->strict !== false) {
+
+            $name = ucfirst($library);
+            $otherName = ucfirst($other);
+
+            $this->fail("The $name library cannot convert the image, try to use $otherName!", 'Cannot convert image!', __LINE__, $gcWasEnabled);
+
+        }
+
+        $this->error['libraryu'] = 'Used library: ' . ucfirst($other);
+
+        return $other;
+
+    }
+
+    // Formats that the installed GD extension can read and create
+    private function getGdFormats(): array {
+
+        return [
+
+            'read' => [
+                0 => function_exists('imagecreatefrompng') ? 'png' : '',
+                1 => function_exists('imagecreatefromjpeg') ? 'jpg' : '',
+                2 => function_exists('imagecreatefromwebp') ? 'webp' : '',
+                3 => function_exists('imagecreatefromavif') ? 'avif' : '',
+                4 => function_exists('imagecreatefromgif') ? 'gif' : '',
+            ],
+
+            'create' => [
+                0 => function_exists('imagepng') ? 'png' : '',
+                1 => function_exists('imagejpeg') ? 'jpg' : '',
+                2 => function_exists('imagewebp') ? 'webp' : '',
+                3 => function_exists('imageavif') ? 'avif' : '',
+                4 => function_exists('imagegif') ? 'gif' : '',
+            ],
+
+        ];
+
+    }    
+
+    private function gdFormat(string $mimeType): ?string {
+
+        return match ($mimeType) {
+            'image/jpeg', 'image/pjpeg' => 'jpg',
+            'image/png', 'image/x-png', 'image/apng' => 'png',
+            'image/webp' => 'webp',
+            'image/avif' => 'avif',
+            'image/gif' => 'gif',
+            default => null,
+        };
+
+    }
+
+    // Detects the MIME type of blob data through a temporary file
+    private function getDataMimeType(string $data): string {
+
+        $tempfile = tmpfile();
+
+        try {
+
+            fwrite($tempfile, $data);
+
+            return mime_content_type($tempfile);
+
+        }
+        finally {
+
+            fclose($tempfile);
+
+        }
+
+    }
+
+    // Defines where the converted file goes. Returns [destination, filename]
+    private function resolveOutput(string|array $origin, string|array|null $destination, ?string $filename, string $extension, bool $gcWasEnabled): array {
+
+        // Checking if the destination directory was specified. If not, gets the directory of the original file.
+        if ($destination === null && is_string($origin)) {
+
+            $destination = dirname($origin, 1);
+        
+        }
+        
+        if ( is_string($destination) ) {
+
+            $destination = $this->realpath($destination);
+
+            // Checking if the destination directory includes the file name.
+            if (strrpos($destination, '.' . $extension) !== false) {
+
+                $filename = pathinfo($destination, PATHINFO_BASENAME);
+                $destination = pathinfo($destination, PATHINFO_DIRNAME);
+
+            }
+
+            // If the destination directory does not exist, creates a new directory with the specified destination directory name.
+            if ( ! file_exists($destination) ) {
+
+                mkdir($destination, 0755, true);
+
+            }
+
+            // If the specified destination directory does not have a / at the end, adds / at the end.
+            $length = strlen($destination);
+
+            strtoupper(substr(PHP_OS, 0, 3)) === 'WIN' ? $last = strrpos($destination, '\\') : $last = strrpos($destination, '/');
+
+            if ( $last !== ($length - 1) ) {
+
+                strtoupper(substr(PHP_OS, 0, 3)) === 'WIN' ? $destination = $destination . '\\' : $destination = $destination . '/';
+            
+            }
+
+            if ( $filename === null && is_string($origin) ) {
+
+                $filename = pathinfo($origin, PATHINFO_FILENAME);
+
+            }
+            else if ($filename === null && is_array($origin)) {
+
+                $this->fail('The file name was not specified!', 'File name not specified!', __LINE__, $gcWasEnabled);
+
+            }
+            else {
+
+                // Getting only the file name, without the extension.
+                $filename = $this->removeFormatExtension($filename);
+
+            }
+
+            // GETTING THE FILE NAME TO DISPLAY IN CASE OF AN ERROR.
+            $this->error['filename'] = 'Chosen name for the converted file: ' . $filename . '.' . $extension;
+
+            $this->filename['filename'] = $filename.'.' . $extension;
+            $this->filename['path'] = $destination;
+
+            $filename = $destination . $filename . '.' . $extension;
+
+        }
+        else if ( is_array($destination) ) {
+
+            $destination = array_change_key_case($destination, CASE_LOWER);
+
+            if (array_key_exists('data', $destination)) {
+
+                if (is_string($destination['data']) && strtolower($destination['data']) !== 'blob' && strtolower($destination['data']) !== 'base64') {
+                
+                    if (is_array($origin)) {
+                
+                        if (array_key_exists('base64', $origin)) {
+                        
+                            $destination = array('data' => 'base64');
+                        
+                        }
+                        else {
+                        
+                            $destination = array('data' => 'blob');
+                        
+                        }
+
+                    }
+                    else{
+
+                        $destination = array('data' => 'blob');
+
+                    }
+
+                }
+
+            }
+            else {
+
+                if (is_array($origin)) {
+
+                    if (array_key_exists('base64', $origin)) {
+
+                        $destination = array('data' => 'base64');
+
+                    } 
+                    else {
+
+                        $destination = array('data' => 'blob');
+
+                    }
+
+                }
+                else{
+
+                    $destination = array('data' => 'blob');
+
+                }
+
+            }
+
+            if($filename !== NULL){
+
+                // Getting only the file name, without the extension.
+                $filename = $this->removeFormatExtension($filename);
+
+                $filename = $filename.'.'.$extension;
+
+                $destination['filename'] = $filename;
+
+            }
 
         }
         else {
 
-            $r = hexdec( substr($hex, 0, 2) );
+            if (is_array($origin)) {
 
-            $g = hexdec( substr($hex, 2, 2) );
+                if (array_key_exists('base64', $origin)) {
 
-            $b = hexdec( substr($hex, 4, 2) );
+                    $destination = array('data' => 'base64');
+
+                } 
+                else {
+
+                    $destination = array('data' => 'blob');
+
+                }
+
+            }
+
+            if($filename !== NULL){
+
+                // Getting only the file name, without the extension.
+                $filename = $this->removeFormatExtension($filename);
+
+                $filename = $filename.'.'.$extension;
+
+                $destination['filename'] = $filename;
+
+            }
+
+        }    
+
+        return [$destination, $filename];
+
+    }
+
+    // Removes the extension only when it is a known format, so "photo.v2" is kept
+    private function removeFormatExtension(string $filename): string {
+
+        $extension = pathinfo($filename, PATHINFO_EXTENSION);
+
+        if ( ! array_key_exists(strtolower($extension), self::FORMATS) ) return $filename;
+
+        return substr($filename, 0, -(strlen($extension) + 1));
+
+    }    
+
+    private function realpath( string $path ): string {
+
+        $path = preg_replace( self::REGEX_SPACE_UNI, '', $path ) ?? $path;
+
+        $os = strtoupper( substr( PHP_OS, 0, 3 ) );
+
+        if( $os === 'WIN' ){
+            
+            $regex = '/^\/+|.+?\K\/+|\/+$/m';
+
+            $path = preg_replace($regex, '\\', $path);
+
+        } 
+        else{
+            
+            $regex = '/^\\\\+|.+?\K\\\\+|\\\\$/m';
+
+            $path = preg_replace($regex, '/', $path);
 
         }
 
-        return [$r, $g, $b];
+        return $path;
+
+    }
+
+    // Converts using Imagick. Returns the content when the destination is an array
+    private function convertWithImagick(string|array $origin, string $format, int $quality, string $background, string|array|null $destination, ?string $filename): ?string {
+        
+        unset($imagickformats);
+        gc_collect_cycles();
+        
+        $quality = max( 1, min(100, $quality) ); // Ensure quality is between 1 and 100
+
+        $image = new Imagick();
+
+        try {
+
+            if ( is_array($origin) ) {
+            
+                if ( array_key_exists('base64', $origin) ) {
+            
+                    $image->readImageBlob( $origin['base64'] );
+            
+                }
+                else {
+            
+                    $image->readImageBlob( $origin['blob'] );
+            
+                }
+            
+            }
+            else {
+            
+                $image->readImage($origin);
+            
+            }
+
+            if ( ! in_array($format, self::TRANSPARENT_FORMATS) ) {
+                
+                if ( $image->getImageAlphaChannel() || $format === 'pdf' ) {
+
+                    $background === '' ?: $background = $this->cssColorToRgb($background);
+
+                    $background === '' ?: $background = 'rgb(' . implode(',', $background) . ')';
+
+                    if ( $background !== '' && class_exists('ImagickPixel') ) {
+
+                        $imPixel = new ImagickPixel();
+                    
+                    }
+
+                    if ( isset($imPixel) && $imPixel->setColor($background) ) {
+
+                        $background = $imPixel;
+                    
+                    }
+                    
+                    if ($background === '') {
+
+                        $rgb = implode(',', $this->getAutoBackgroundImagick($image));
+
+                        $background = new ImagickPixel("rgb($rgb)");
+
+                    }
+
+                    $newImage = $this->composeImagick($image, $format, $background);
+
+                    // Replaces the original image with the new image
+                    $image = $newImage;
+
+                    // Liberando memória.
+                    if(isset($imPixel)){
+
+                        $imPixel->clear();
+                    
+                        $imPixel->destroy();
+                        
+                        unset($imPixel);
+                    
+                    }
+
+                    unset($background);
+                    unset($width);
+                    unset($height);
+                    gc_collect_cycles();
+
+                    
+                }
+                else
+                    $this->error['background'] = '';
+                
+            }
+            else
+                $this->error['background'] = '';
+
+            $imageBlob = $this->encodeImageImagick($image, $format, $quality, is_array($destination) ? null : $filename);
+
+        }
+        finally {
+            
+            $image->clear();
+            $image->destroy();
+
+            unset($image);
+
+            if (isset($newImage)) {
+                $newImage->clear();
+                $newImage->destroy();
+                unset($newImage);
+            }
+
+            gc_collect_cycles();
+            
+        }
+
+        return $imageBlob;
+
+    }
+
+    // Places the image, centred, over a canvas filled with the background colour
+    private function composeImagick(Imagick $image, string $format, ImagickPixel|string $background): Imagick {
+
+        $width = $image->getImageWidth();
+        $height = $image->getImageHeight();
+
+        // The pdf options define the page size
+        if ($format === 'pdf') {
+
+            if ($this->pdf['resize'] && $this->pdf['width'] > 0 && $this->pdf['height'] > 0) {
+
+                $maxWidth = $this->pdf['width'];
+                $maxHeight = $this->pdf['height'];
+
+                // Mode 0 never enlarges the image
+                if ($this->pdf['mode'] === 0) {
+                    $maxWidth = min($maxWidth, $width);
+                    $maxHeight = min($maxHeight, $height);
+                }
+
+                $image->adaptiveResizeImage($maxWidth, $maxHeight, $this->pdf['bestfit']);
+
+            }
+
+            $width = max($image->getImageWidth(), $this->pdf['width']);
+            $height = max($image->getImageHeight(), $this->pdf['height']);
+
+        }
+
+        $canvas = new Imagick();
+        $canvas->newImage($width, $height, $background);
+        $canvas->setImageFormat($image->getImageFormat());
+
+        $x = (int) round(($width - $image->getImageWidth()) / 2);
+        $y = (int) round(($height - $image->getImageHeight()) / 2);
+
+        $canvas->compositeImage($image, Imagick::COMPOSITE_DEFAULT, $x, $y);
+
+        return $canvas;
+
+    }
+
+    // Returns black for light images and white for dark ones, as [r, g, b]
+    private function getAutoBackgroundImagick(Imagick $image): array {
+
+        // Downscales a copy of the image to count fewer pixels
+        $resized = clone $image;
+        $resized->adaptiveResizeImage(100, 100, true);
+
+        $width = $resized->getImageWidth();
+        $height = $resized->getImageHeight();
+
+        $colorCount = [];
+
+        for ($x = 0; $x < $width; $x++) {
+
+            for ($y = 0; $y < $height; $y++) {
+
+                $color = $resized->getImagePixelColor($x, $y)->getColor();
+
+                // Ignores fully transparent pixels
+                if ($color['a'] === 0) continue;
+
+                $hex = sprintf("%02x%02x%02x", $color['r'], $color['g'], $color['b']);
+
+                $colorCount[$hex] = ($colorCount[$hex] ?? 0) + 1;
+
+            }
+
+        }
+
+        $resized->clear();
+
+        arsort($colorCount);
+
+        // Uses white as the predominant color if there are no visible pixels
+        $hex = (string) (array_key_first($colorCount) ?? 'ffffff');
+
+        [$r, $g, $b] = array_map('hexdec', str_split($hex, 2));
+
+        $brightness = 0.299 * $r + 0.587 * $g + 0.114 * $b;
+
+        return $brightness > $this->brightness ? [0, 0, 0] : [255, 255, 255];
+
+    }
+
+    // Saves the image to $filename, or returns its content when $filename is null
+    private function encodeImageImagick(Imagick $image, string $format, int $quality, ?string $filename): ?string {
+
+        $image->setFormat($format);
+        $image->setCompressionQuality($quality);
+
+        if ($format === 'pdf' && $filename !== null) {
+
+            $image->writeImage($filename);
+            return null;
+
+        }
+
+        if ($format === 'ico') {
+        
+            if ($image->getImageHeight() > 256 || $image->getImageWidth() > 256) {
+
+                // Checking if the height or width is greater than the maximum of 256 allowed by the .ico format
+                // and redefining if it is greater.
+                $image->getImageHeight() > 256 ? $height = 256 : $height = $image->getImageHeight();
+                $image->getImageWidth() > 256 ? $width = 256 : $width = $image->getImageWidth();
+
+                // Setting the image proportion.
+                $image->getImageHeight() >= $image->getImageWidth() ? $proportion = round($image->getImageHeight() / $image->getImageWidth(), 2) : $proportion = round($image->getImageWidth() / $image->getImageHeight(), 2);
+
+                // Adjusting the image proportion.
+                $image->getImageHeight() >= $image->getImageWidth() ? $width = round($height / $proportion) : $height = round($width / $proportion);
+
+                $image->adaptiveResizeImage(max(1, (int) $width), max(1, (int) $height), true);
+
+                // Liberando memória.
+                unset($height);
+                unset($width);
+                unset($proportion);
+                gc_collect_cycles();
+
+            }
+
+        }
+
+        $imageBlob = $image->getImageBlob();
+
+        if ($filename === null) return $imageBlob;
+
+        file_put_contents($filename, $imageBlob);
+
+        return null;
+
+    }    
+
+    // Converts using GD. Returns the content when the destination is an array
+    private function convertWithGd(string|array $origin, ?string $mime, string $format, int $quality, string $background, string|array|null $destination, ?string $filename): ?string {
+        
+        // Limpando a memória.
+        unset($gdformats);
+        gc_collect_cycles();
+
+        if ($format === 'png') {
+
+            // Setting the quality number for png.
+            if ( ! extension_loaded('zlib') ) {
+
+                $quality = max(0, min(100, $quality)); // Ensure quality is between 0 and 100
+
+                $quality = ($quality === 0) ? 9 : round(9 - round($quality / 10));
+
+            }
+            else {
+
+                $quality = max(0, min(100, $quality)); // Ensure quality is between 0 and 100
+
+                $quality = ($quality === 0) ? 9 : round(9 - (round($quality / 10) - 1));
+
+                $quality = max(0, min(9, $quality)); // Ensure quality is between 0 and 9
+
+            }
+
+            $image = $this->loadImageGd($origin, $mime);
+
+            imagepalettetotruecolor($image);
+
+            imagesavealpha($image, true);
+            imagealphablending($image, false);
+
+            if ( is_array($destination) ) $filename = null;
+
+            $imageBlob = $this->encodeImageGd($image, 'png', $quality, $filename);
+
+            // Limpando a memória.
+            imagedestroy($image);
+            unset($image);
+            gc_collect_cycles();
+
+        } 
+        else {
+
+            $quality = max(0, min(100, $quality)); // Ensure quality is between 0 and 100
+
+            $image = $this->loadImageGd($origin, $mime);
+
+            imagepalettetotruecolor($image);
+
+            // Getting the predominant color in the image to define the background color.
+            // Although gif accepts transparency, it does not work with gd image, so transparency is removed.
+            if ( $this->hasTransparencyTrueColor($image) ) {
+
+                if ($format === 'gif' || !in_array($format, self::TRANSPARENT_FORMATS)) {
+                   
+                    $background === '' ?: $background = $this->cssColorToRgb($background);
+
+                    $fill = $background === '' ? $this->getAutoBackgroundGd($image) : $background;
+
+                    $width = imagesx($image);
+                    $height = imagesy($image);
+
+                    $newImage = imagecreatetruecolor($width, $height);
+                    imagefill($newImage, 0, 0, imagecolorallocate($newImage, $fill[0], $fill[1], $fill[2]));
+
+                    // Copies the image to the new image, preserving transparency
+                    imagecopy($newImage, $image, 0, 0, 0, 0, $width, $height);
+
+                    $image = $newImage;
+
+                    unset($newImage);
+                    unset($width);
+                    unset($height);
+                    unset($background);
+                    gc_collect_cycles();
+
+                }
+                else {
+
+                    imagealphablending($image, false);
+                    imagesavealpha($image, true);
+
+                    $this->error['background'] = '';
+
+                }
+
+            }
+            else {
+
+                $this->error['background'] = '';
+
+            }
+
+            if ( is_array($destination) ) $filename = null;
+
+            $imageBlob = $this->encodeImageGd($image, $format, $quality, $filename);
+
+            imagedestroy($image);
+            unset($image);
+            gc_collect_cycles();
+
+        }
+
+        return $imageBlob;
+
+    }
+
+    // Creates a GD image from a file path or from blob/base64 data
+    private function loadImageGd(string|array $origin, ?string $mime): GdImage {
+
+        if (is_array($origin)) {
+
+            $image = imagecreatefromstring($origin['base64'] ?? $origin['blob']);
+
+        }
+        else {
+
+            $image = match ($mime) {
+                'png'  => imagecreatefrompng($origin),
+                'gif'  => imagecreatefromgif($origin),
+                'jpg'  => imagecreatefromjpeg($origin),
+                'webp' => imagecreatefromwebp($origin),
+                'avif' => imagecreatefromavif($origin),
+                default => false,
+            };
+
+        }
+
+        if ($image === false) {
+            throw new RuntimeException('The Gd library could not read the image.');
+        }
+
+        return $image;
+
+    }
+
+    private function hasTransparencyTrueColor($image) {
+
+        $width = imagesx($image);
+        $height = imagesy($image);
+
+        for ($y = 0; $y < $height; $y++) {
+
+            for ($x = 0; $x < $width; $x++) {
+
+                // Stops at the first pixel that is not fully opaque
+                if ((imagecolorat($image, $x, $y) >> 24) & 0x7F) return true;
+
+            }
+
+        }
+
+        return false;
+
+    }
+
+    // Returns black for light images and white for dark ones, as [r, g, b]
+    private function getAutoBackgroundGd(GdImage $image): array {
+
+        $width = imagesx($image);
+        $height = imagesy($image);
+
+        // Downscales the image to count fewer pixels
+        $ratio = min(100 / $width, 100 / $height);
+        $newWidth = max(1, (int) ($width * $ratio));
+        $newHeight = max(1, (int) ($height * $ratio));
+
+        $resized = imagecreatetruecolor($newWidth, $newHeight);
+        imagealphablending($resized, false);
+        imagecopyresampled($resized, $image, 0, 0, 0, 0, $newWidth, $newHeight, $width, $height);
+
+        $colorCount = [];
+
+        for ($x = 0; $x < $newWidth; $x++) {
+
+            for ($y = 0; $y < $newHeight; $y++) {
+
+                $color = imagecolorsforindex($resized, imagecolorat($resized, $x, $y));
+
+                // Ignores fully transparent pixels
+                if ($color['alpha'] === 127) continue;
+
+                $hex = sprintf("%02x%02x%02x", $color['red'], $color['green'], $color['blue']);
+
+                $colorCount[$hex] = ($colorCount[$hex] ?? 0) + 1;
+
+            }
+
+        }
+
+        arsort($colorCount);
+
+        // Uses white as the predominant color if there are no visible pixels
+        $hex = (string) (array_key_first($colorCount) ?? 'ffffff');
+
+        [$r, $g, $b] = array_map('hexdec', str_split($hex, 2));
+
+        $brightness = 0.299 * $r + 0.587 * $g + 0.114 * $b;
+
+        return $brightness > $this->brightness ? [0, 0, 0] : [255, 255, 255];
+
+    }    
+
+    // Saves the image to $filename, or returns its content when $filename is null
+    private function encodeImageGd(GdImage $image, string $format, int $quality, ?string $filename): string {
+
+        // Buffer necessary to get the content generated by gd image, since it is not possible to return the blob directly in a variable.
+        ob_start();
+
+        switch ($format) {
+
+            case 'png':
+                imagepng($image, $filename, $quality);
+                break;
+
+            case 'gif':
+                imagegif($image, $filename);
+                break;
+
+            case 'jpg':
+                imagejpeg($image, $filename, $quality);
+                break;
+
+            case 'webp':
+                imagewebp($image, $filename, $quality);
+                break;
+
+            case 'avif':
+                imageavif($image, $filename, $quality, 0);
+                break;
+
+        }
+
+        return ob_get_clean();
 
     }
 
@@ -1901,332 +2132,101 @@ class Imgconverter {
 
     }
 
-    private function hasTransparencyTrueColor($image) {
+    private function hexToRgb($hex) {
 
-        $width = imagesx($image);
-        $height = imagesy($image);
+        $hex = str_replace('#', '', $hex);
 
-        for ($y = 0; $y < $height; $y++) {
+        if (strlen($hex) == 3) {
 
-            for ($x = 0; $x < $width; $x++) {
+            $r = hexdec( substr($hex, 0, 1) . substr($hex, 0, 1) );
 
-                // Stops at the first pixel that is not fully opaque
-                if ((imagecolorat($image, $x, $y) >> 24) & 0x7F) return true;
+            $g = hexdec( substr($hex, 1, 1) . substr($hex, 1, 1) );
 
-            }
-
-        }
-
-        return false;
-
-    }
-
-    // Detects the MIME type of blob data through a temporary file
-    private function getDataMimeType(string $data): string {
-
-        $tempfile = tmpfile();
-
-        try {
-
-            fwrite($tempfile, $data);
-
-            return mime_content_type($tempfile);
-
-        }
-        finally {
-
-            fclose($tempfile);
-
-        }
-
-    }
-
-    // Formats that the installed GD extension can read and create
-    private function getGdFormats(): array {
-
-        return [
-
-            'read' => [
-                0 => function_exists('imagecreatefrompng') ? 'png' : '',
-                1 => function_exists('imagecreatefromjpeg') ? 'jpg' : '',
-                2 => function_exists('imagecreatefromwebp') ? 'webp' : '',
-                3 => function_exists('imagecreatefromavif') ? 'avif' : '',
-                4 => function_exists('imagecreatefromgif') ? 'gif' : '',
-            ],
-
-            'create' => [
-                0 => function_exists('imagepng') ? 'png' : '',
-                1 => function_exists('imagejpeg') ? 'jpg' : '',
-                2 => function_exists('imagewebp') ? 'webp' : '',
-                3 => function_exists('imageavif') ? 'avif' : '',
-                4 => function_exists('imagegif') ? 'gif' : '',
-            ],
-
-        ];
-
-    }    
-
-    private function gdFormat(string $mimeType): ?string {
-
-        return match ($mimeType) {
-            'image/jpeg', 'image/pjpeg' => 'jpg',
-            'image/png', 'image/x-png', 'image/apng' => 'png',
-            'image/webp' => 'webp',
-            'image/avif' => 'avif',
-            'image/gif' => 'gif',
-            default => null,
-        };
-
-    }
-    
-    // Saves the image to $filename, or returns its content when $filename is null
-    private function encodeImageImagick(Imagick $image, string $format, int $quality, ?string $filename): ?string {
-
-        $image->setFormat($format);
-        $image->setCompressionQuality($quality);
-
-        if ($format === 'pdf' && $filename !== null) {
-
-            $image->writeImage($filename);
-            return null;
-
-        }
-
-        if ($format === 'ico') {
-        
-            if ($image->getImageHeight() > 256 || $image->getImageWidth() > 256) {
-
-                // Checking if the height or width is greater than the maximum of 256 allowed by the .ico format
-                // and redefining if it is greater.
-                $image->getImageHeight() > 256 ? $height = 256 : $height = $image->getImageHeight();
-                $image->getImageWidth() > 256 ? $width = 256 : $width = $image->getImageWidth();
-
-                // Setting the image proportion.
-                $image->getImageHeight() >= $image->getImageWidth() ? $proportion = round($image->getImageHeight() / $image->getImageWidth(), 2) : $proportion = round($image->getImageWidth() / $image->getImageHeight(), 2);
-
-                // Adjusting the image proportion.
-                $image->getImageHeight() >= $image->getImageWidth() ? $width = round($height / $proportion) : $height = round($width / $proportion);
-
-                $image->adaptiveResizeImage(max(1, (int) $width), max(1, (int) $height), true);
-
-                // Liberando memória.
-                unset($height);
-                unset($width);
-                unset($proportion);
-                gc_collect_cycles();
-
-            }
-
-        }
-
-        $imageBlob = $image->getImageBlob();
-
-        if ($filename === null) return $imageBlob;
-
-        file_put_contents($filename, $imageBlob);
-
-        return null;
-
-    }    
-
-    // Places the image, centred, over a canvas filled with the background colour
-    private function composeImagick(Imagick $image, string $format, ImagickPixel|string $background): Imagick {
-
-        $width = $image->getImageWidth();
-        $height = $image->getImageHeight();
-
-        // The pdf options define the page size
-        if ($format === 'pdf') {
-
-            if ($this->pdf['resize'] && $this->pdf['width'] > 0 && $this->pdf['height'] > 0) {
-
-                $maxWidth = $this->pdf['width'];
-                $maxHeight = $this->pdf['height'];
-
-                // Mode 0 never enlarges the image
-                if ($this->pdf['mode'] === 0) {
-                    $maxWidth = min($maxWidth, $width);
-                    $maxHeight = min($maxHeight, $height);
-                }
-
-                $image->adaptiveResizeImage($maxWidth, $maxHeight, $this->pdf['bestfit']);
-
-            }
-
-            $width = max($image->getImageWidth(), $this->pdf['width']);
-            $height = max($image->getImageHeight(), $this->pdf['height']);
-
-        }
-
-        $canvas = new Imagick();
-        $canvas->newImage($width, $height, $background);
-        $canvas->setImageFormat($image->getImageFormat());
-
-        $x = (int) round(($width - $image->getImageWidth()) / 2);
-        $y = (int) round(($height - $image->getImageHeight()) / 2);
-
-        $canvas->compositeImage($image, Imagick::COMPOSITE_DEFAULT, $x, $y);
-
-        return $canvas;
-
-    }
-
-    // Returns black for light images and white for dark ones, as [r, g, b]
-    private function getAutoBackgroundImagick(Imagick $image): array {
-
-        // Downscales a copy of the image to count fewer pixels
-        $resized = clone $image;
-        $resized->adaptiveResizeImage(100, 100, true);
-
-        $width = $resized->getImageWidth();
-        $height = $resized->getImageHeight();
-
-        $colorCount = [];
-
-        for ($x = 0; $x < $width; $x++) {
-
-            for ($y = 0; $y < $height; $y++) {
-
-                $color = $resized->getImagePixelColor($x, $y)->getColor();
-
-                // Ignores fully transparent pixels
-                if ($color['a'] === 0) continue;
-
-                $hex = sprintf("%02x%02x%02x", $color['r'], $color['g'], $color['b']);
-
-                $colorCount[$hex] = ($colorCount[$hex] ?? 0) + 1;
-
-            }
-
-        }
-
-        $resized->clear();
-
-        arsort($colorCount);
-
-        // Uses white as the predominant color if there are no visible pixels
-        $hex = (string) (array_key_first($colorCount) ?? 'ffffff');
-
-        [$r, $g, $b] = array_map('hexdec', str_split($hex, 2));
-
-        $brightness = 0.299 * $r + 0.587 * $g + 0.114 * $b;
-
-        return $brightness > $this->brightness ? [0, 0, 0] : [255, 255, 255];
-
-    }
-    
-    // Creates a GD image from a file path or from blob/base64 data
-    private function loadImageGd(string|array $origin, ?string $mime): GdImage {
-
-        if (is_array($origin)) {
-
-            $image = imagecreatefromstring($origin['base64'] ?? $origin['blob']);
+            $b = hexdec( substr($hex, 2, 1) . substr($hex, 2, 1) );
 
         }
         else {
 
-            $image = match ($mime) {
-                'png'  => imagecreatefrompng($origin),
-                'gif'  => imagecreatefromgif($origin),
-                'jpg'  => imagecreatefromjpeg($origin),
-                'webp' => imagecreatefromwebp($origin),
-                'avif' => imagecreatefromavif($origin),
-                default => false,
-            };
+            $r = hexdec( substr($hex, 0, 2) );
+
+            $g = hexdec( substr($hex, 2, 2) );
+
+            $b = hexdec( substr($hex, 4, 2) );
 
         }
 
-        if ($image === false) {
-            throw new RuntimeException('The Gd library could not read the image.');
-        }
-
-        return $image;
+        return [$r, $g, $b];
 
     }
 
-    // Saves the image to $filename, or returns its content when $filename is null
-    private function encodeImageGd(GdImage $image, string $format, int $quality, ?string $filename): string {
+    private function hslToRgb($h, $s, $l) {
 
-        // Buffer necessary to get the content generated by gd image, since it is not possible to return the blob directly in a variable.
-        ob_start();
+        $h /= 360;
+        $s /= 100;
+        $l /= 100;
 
-        switch ($format) {
+        if ($s == 0) {
 
-            case 'png':
-                imagepng($image, $filename, $quality);
-                break;
+            $r = $g = $b = $l * 255;
 
-            case 'gif':
-                imagegif($image, $filename);
-                break;
+        }
+        else {
 
-            case 'jpg':
-                imagejpeg($image, $filename, $quality);
-                break;
+            $q = $l < 0.5 ? $l * (1 + $s) : $l + $s - $l * $s;
 
-            case 'webp':
-                imagewebp($image, $filename, $quality);
-                break;
+            $p = 2 * $l - $q;
 
-            case 'avif':
-                imageavif($image, $filename, $quality, 0);
-                break;
+
+            $r = $this->hueToRgb($p, $q, $h + 1/3);
+
+            $g = $this->hueToRgb($p, $q, $h);
+
+            $b = $this->hueToRgb($p, $q, $h - 1/3);
 
         }
 
-        return ob_get_clean();
+        return [round($r * 255), round($g * 255), round($b * 255)];
 
     }
 
-    // Returns black for light images and white for dark ones, as [r, g, b]
-    private function getAutoBackgroundGd(GdImage $image): array {
+    private function hueToRgb($p, $q, $t) {
 
-        $width = imagesx($image);
-        $height = imagesy($image);
+        if ($t < 0) $t += 1;
 
-        // Downscales the image to count fewer pixels
-        $ratio = min(100 / $width, 100 / $height);
-        $newWidth = max(1, (int) ($width * $ratio));
-        $newHeight = max(1, (int) ($height * $ratio));
+        if ($t > 1) $t -= 1;
 
-        $resized = imagecreatetruecolor($newWidth, $newHeight);
-        imagealphablending($resized, false);
-        imagecopyresampled($resized, $image, 0, 0, 0, 0, $newWidth, $newHeight, $width, $height);
+        if ($t < 1/6) return $p + ($q - $p) * 6 * $t;
 
-        $colorCount = [];
+        if ($t < 1/2) return $q;
 
-        for ($x = 0; $x < $newWidth; $x++) {
+        if ($t < 2/3) return $p + ($q - $p) * (2/3 - $t) * 6;
 
-            for ($y = 0; $y < $newHeight; $y++) {
+        return $p;
 
-                $color = imagecolorsforindex($resized, imagecolorat($resized, $x, $y));
+    }
 
-                // Ignores fully transparent pixels
-                if ($color['alpha'] === 127) continue;
+    // Records the error details and throws the exception
+    private function fail(string $message, string $type, int $line, bool $gcWasEnabled = true): never {
 
-                $hex = sprintf("%02x%02x%02x", $color['red'], $color['green'], $color['blue']);
+        $this->error['msg'] = 'Error message: ' . $message;
+        $this->error['etype'] = 'Error type: ' . $type;
+        $this->error['eline'] = 'Error line: ' . $line;
 
-                $colorCount[$hex] = ($colorCount[$hex] ?? 0) + 1;
+        // Restaura o estado original do Garbage Collection
+        if ( ! $gcWasEnabled ) gc_disable();
 
-            }
-
-        }
-
-        arsort($colorCount);
-
-        // Uses white as the predominant color if there are no visible pixels
-        $hex = (string) (array_key_first($colorCount) ?? 'ffffff');
-
-        [$r, $g, $b] = array_map('hexdec', str_split($hex, 2));
-
-        $brightness = 0.299 * $r + 0.587 * $g + 0.114 * $b;
-
-        return $brightness > $this->brightness ? [0, 0, 0] : [255, 255, 255];
+        throw new RuntimeException($message);
 
     }    
 
-    public function getFilename() : ?array {
-        return $this->filename;
-    }
+    // Keeps the libraries for getLibraries() and clears the error details
+    private function storeLibrariesAndResetErrors(): void {
+
+        $this->getLibs['chosenLibrary'] = trim(preg_replace('/^.+?:\s*/m', '', $this->error['libraryc']));
+        $this->getLibs['usedLibrary'] = trim(preg_replace('/^.+?:\s*/m', '', $this->error['libraryu']));
+
+        foreach ($this->error as $index => $key) { $this->error[$index] = ''; }
+
+    }    
 
 }
