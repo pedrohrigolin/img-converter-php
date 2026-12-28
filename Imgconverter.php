@@ -635,23 +635,10 @@ class Imgconverter {
     
     ): bool|array {
 
-        // Verifica se o Garbage Collection está ativo
-        $gcWasEnabled = gc_enabled();
-
-        // Ativa o Garbage Collection se estiver desativado
-        if ( ! $gcWasEnabled ) {
-            
-            gc_enable();
-
-        }
-
         $this->brightness = max( 0, min( 255, $this->brightness ) );
         
         // ??: Pq "1" ou ""?
         if ($format === "1" || $format === "") {
-
-            // Restaura o estado original do Garbage Collection
-            if ( ! $gcWasEnabled ) gc_disable();
 
             throw new InvalidArgumentException("The second parameter \$format must be of type string or null.");
 
@@ -660,9 +647,6 @@ class Imgconverter {
         if ($format === null) {
 
             if ( empty( $this->params['format'] ) ) {
-
-                // Restaura o estado original do Garbage Collection
-                if ( ! $gcWasEnabled ) gc_disable();
 
                 throw new InvalidArgumentException("The second parameter \$format is mandatory.");
 
@@ -678,9 +662,6 @@ class Imgconverter {
         // Weak typing turns true into "1" and false into ""
         if ($destination === '1' || $destination === '') {
 
-            // Restaura o estado original do Garbage Collection
-            if ( ! $gcWasEnabled ) gc_disable();
-
             throw new InvalidArgumentException("The parameter \$destination must be of type string, array or null.");
 
         }
@@ -695,9 +676,6 @@ class Imgconverter {
         // The file name cannot contain directories
         if ($filename !== null && strpbrk($filename, '/\\') !== false) {
 
-            // Restaura o estado original do Garbage Collection
-            if ( ! $gcWasEnabled ) gc_disable();
-
             throw new InvalidArgumentException("The parameter \$filename cannot contain slashes.");
 
         }
@@ -708,7 +686,7 @@ class Imgconverter {
         $this->filename = null;
 
         // Library detection
-        $library = $this->resolveLibrary($gcWasEnabled);
+        $library = $this->resolveLibrary();
 
         $format = strtolower($format);
 
@@ -747,9 +725,6 @@ class Imgconverter {
 
         if ( ! function_exists('mime_content_type') ) {
 
-            // Restaura o estado original do Garbage Collection
-            if ( ! $gcWasEnabled ) gc_disable();
-
             throw new RuntimeException("mime_content_type function is not available.");
 
         }
@@ -767,9 +742,6 @@ class Imgconverter {
                     $origin['base64'] = base64_decode($origin['base64']);
 
                     if ($origin['base64'] === false) {
-
-                        // Restaura o estado original do Garbage Collection
-                        if ( ! $gcWasEnabled ) gc_disable();
 
                         throw new InvalidArgumentException("Invalid base64 string.");
 
@@ -791,7 +763,7 @@ class Imgconverter {
                 // Checking if the file format is accepted.
                 if ( ! in_array( $mimeType, $mimetypes ) ) {
 
-                    $this->fail('The original file format is not accepted!', 'File format not accepted!', __LINE__, $gcWasEnabled);
+                    $this->fail('The original file format is not accepted!', 'File format not accepted!', __LINE__);
 
                 }
 
@@ -806,7 +778,7 @@ class Imgconverter {
             } 
             else {
 
-                $this->fail('The array provided in the first parameter does not contain the blob or base64 key!', 'Invalid array!', __LINE__, $gcWasEnabled);
+                $this->fail('The array provided in the first parameter does not contain the blob or base64 key!', 'Invalid array!', __LINE__);
             
             }
             
@@ -820,7 +792,7 @@ class Imgconverter {
             // Checking if the file exists.
             if ( ! file_exists($origin) && is_string($origin) ) {
 
-                $this->fail('The specified file does not exist!', 'File not found!', __LINE__, $gcWasEnabled);
+                $this->fail('The specified file does not exist!', 'File not found!', __LINE__);
 
             }
 
@@ -830,7 +802,7 @@ class Imgconverter {
             // Checking if the file format is accepted.
             if ( ! in_array( mime_content_type($origin), $mimetypes ) ) {
 
-                $this->fail('The original file format is not accepted!', 'File format not accepted!', __LINE__, $gcWasEnabled);
+                $this->fail('The original file format is not accepted!', 'File format not accepted!', __LINE__);
 
             }
 
@@ -841,27 +813,24 @@ class Imgconverter {
         // Liberando memória.
         unset($mimetypes);
         
-        gc_collect_cycles();
-        
         // Checking if the conversion format is accepted.
         if ( ! in_array( $format, array_keys($formatconversion) ) ) {
 
-            $this->fail('The specified conversion format is not accepted!', 'Conversion format not accepted!', __LINE__, $gcWasEnabled);
+            $this->fail('The specified conversion format is not accepted!', 'Conversion format not accepted!', __LINE__);
 
         }
 
-        [$destination, $filename] = $this->resolveOutput($origin, $destination, $filename, $formatconversion[$format], $gcWasEnabled);        
+        [$destination, $filename] = $this->resolveOutput($origin, $destination, $filename, $formatconversion[$format]);        
 
         // Liberando memória.
         unset($length);
         unset($first);
         unset($last);
         unset($this->realpath);
-        gc_collect_cycles();
         
         // Check if the chosen library can convert the file. If cannot, check if can be used another library.
         if ($this->error['libraryc'] !== '') {
-            $library = $this->ensureLibraryCanConvert($library, $mime ?? null, $formatconversion[$format], $gdformats ?? [], $imagickformats ?? [], $gcWasEnabled);
+            $library = $this->ensureLibraryCanConvert($library, $mime ?? null, $formatconversion[$format], $gdformats ?? [], $imagickformats ?? []);
         }
 
         // Executes the conversion to the desired format.
@@ -879,12 +848,12 @@ class Imgconverter {
 
             if ( ( ! extension_loaded('imagick') ) && ( !extension_loaded('gd') ) ) {
 
-                $this->fail('Image manipulation library (Imagick or GD Image) not available!', 'No image manipulation library available!', __LINE__, $gcWasEnabled);
+                $this->fail('Image manipulation library (Imagick or GD Image) not available!', 'No image manipulation library available!', __LINE__);
 
             }
             else {
 
-                $this->fail('The image format or conversion is not supported by any available image manipulation library!', 'Image format or conversion not supported!', __LINE__, $gcWasEnabled);
+                $this->fail('The image format or conversion is not supported by any available image manipulation library!', 'Image format or conversion not supported!', __LINE__);
             
             }
 
@@ -901,10 +870,6 @@ class Imgconverter {
 
             // Liberando memória.
             unset($imageBlob);
-            gc_collect_cycles();
-
-            // Restaura o estado original do Garbage Collection
-            if ( ! $gcWasEnabled ) gc_disable();
 
             return $destination;
 
@@ -924,16 +889,13 @@ class Imgconverter {
 
                     $this->error['destination'] = 'Destination for the file after conversion: ' . $filename;
                     
-                    $this->fail('The original file could not be deleted, please try again!', 'Original file not deleted!', __LINE__, $gcWasEnabled);
+                    $this->fail('The original file could not be deleted, please try again!', 'Original file not deleted!', __LINE__);
 
                 }
 
             }
 
             $this->storeLibrariesAndResetErrors();
-
-            // Restaura o estado original do Garbage Collection
-            if ( ! $gcWasEnabled ) gc_disable();
 
             return true;
 
@@ -942,7 +904,7 @@ class Imgconverter {
 
             $this->error['destination'] = 'Destination for the file after conversion: ' . $filename;
 
-            $this->fail('An error occurred while converting the file, please try again!', 'Error converting the file!', __LINE__, $gcWasEnabled);
+            $this->fail('An error occurred while converting the file, please try again!', 'Error converting the file!', __LINE__);
 
         }
 
@@ -1050,7 +1012,7 @@ class Imgconverter {
     }
 
     // Returns the configured library or detects one
-    private function resolveLibrary(bool $gcWasEnabled): string {
+    private function resolveLibrary(): string {
 
         $library = $this->library;
 
@@ -1068,7 +1030,7 @@ class Imgconverter {
             }
             else {
 
-                $this->fail('Image manipulation library (Imagick or GD Image) not available!', 'No image manipulation library available!', __LINE__, $gcWasEnabled);
+                $this->fail('Image manipulation library (Imagick or GD Image) not available!', 'No image manipulation library available!', __LINE__);
 
             }
 
@@ -1077,17 +1039,17 @@ class Imgconverter {
 
             if ( $library === 'gd' && !extension_loaded('gd') ) {
 
-                $this->fail('GD Image library not available! Try to use Imagick library.', 'Image manipulation library (GD Image) not available!', __LINE__, $gcWasEnabled);
+                $this->fail('GD Image library not available! Try to use Imagick library.', 'Image manipulation library (GD Image) not available!', __LINE__);
 
             }
             else if ( $library === 'imagick' && !extension_loaded('imagick') ) {
 
-                $this->fail('Imagick library not available! Try to use GD Image library.', 'Image manipulation library (Imagick) not available!', __LINE__, $gcWasEnabled);
+                $this->fail('Imagick library not available! Try to use GD Image library.', 'Image manipulation library (Imagick) not available!', __LINE__);
 
             }
             else if ( $library !== 'gd' && $library !== 'imagick' ) {
 
-                $this->fail('Incorrect library name!', 'Incorrect name.', __LINE__, $gcWasEnabled);
+                $this->fail('Incorrect library name!', 'Incorrect name.', __LINE__);
 
             }
 
@@ -1102,7 +1064,7 @@ class Imgconverter {
     }
 
     // Returns the chosen library if it can convert, or the other one when strict mode is off
-    private function ensureLibraryCanConvert(string $library, ?string $mime, string $format, array $gdformats, array $imagickformats, bool $gcWasEnabled): string {
+    private function ensureLibraryCanConvert(string $library, ?string $mime, string $format, array $gdformats, array $imagickformats): string {
 
         $can = [
 
@@ -1118,7 +1080,7 @@ class Imgconverter {
 
         if ( ! $can[$other] ) {
 
-            $this->fail('Image manipulation library (Imagick or GD Image) not available!', 'No image manipulation library available!', __LINE__, $gcWasEnabled);
+            $this->fail('Image manipulation library (Imagick or GD Image) not available!', 'No image manipulation library available!', __LINE__);
 
         }
 
@@ -1127,7 +1089,7 @@ class Imgconverter {
             $name = ucfirst($library);
             $otherName = ucfirst($other);
 
-            $this->fail("The $name library cannot convert the image, try to use $otherName!", 'Cannot convert image!', __LINE__, $gcWasEnabled);
+            $this->fail("The $name library cannot convert the image, try to use $otherName!", 'Cannot convert image!', __LINE__);
 
         }
 
@@ -1196,7 +1158,7 @@ class Imgconverter {
     }
 
     // Defines where the converted file goes. Returns [destination, filename]
-    private function resolveOutput(string|array $origin, string|array|null $destination, ?string $filename, string $extension, bool $gcWasEnabled): array {
+    private function resolveOutput(string|array $origin, string|array|null $destination, ?string $filename, string $extension): array {
 
         // Checking if the destination directory was specified. If not, gets the directory of the original file.
         if ($destination === null && is_string($origin)) {
@@ -1242,7 +1204,7 @@ class Imgconverter {
             }
             else if ($filename === null && is_array($origin)) {
 
-                $this->fail('The file name was not specified!', 'File name not specified!', __LINE__, $gcWasEnabled);
+                $this->fail('The file name was not specified!', 'File name not specified!', __LINE__);
 
             }
             else {
@@ -1402,7 +1364,6 @@ class Imgconverter {
     private function convertWithImagick(string|array $origin, string $format, int $quality, string $background, string|array|null $destination, ?string $filename): ?string {
         
         unset($imagickformats);
-        gc_collect_cycles();
         
         $quality = max( 1, min(100, $quality) ); // Ensure quality is between 1 and 100
 
@@ -1477,7 +1438,6 @@ class Imgconverter {
                     unset($background);
                     unset($width);
                     unset($height);
-                    gc_collect_cycles();
 
                     
                 }
@@ -1503,8 +1463,6 @@ class Imgconverter {
                 $newImage->destroy();
                 unset($newImage);
             }
-
-            gc_collect_cycles();
             
         }
 
@@ -1632,7 +1590,6 @@ class Imgconverter {
                 unset($height);
                 unset($width);
                 unset($proportion);
-                gc_collect_cycles();
 
             }
 
@@ -1653,7 +1610,6 @@ class Imgconverter {
         
         // Limpando a memória.
         unset($gdformats);
-        gc_collect_cycles();
 
         if ($format === 'png') {
 
@@ -1689,7 +1645,6 @@ class Imgconverter {
             // Limpando a memória.
             imagedestroy($image);
             unset($image);
-            gc_collect_cycles();
 
         } 
         else {
@@ -1725,7 +1680,6 @@ class Imgconverter {
                     unset($width);
                     unset($height);
                     unset($background);
-                    gc_collect_cycles();
 
                 }
                 else {
@@ -1750,7 +1704,6 @@ class Imgconverter {
 
             imagedestroy($image);
             unset($image);
-            gc_collect_cycles();
 
         }
 
@@ -2139,14 +2092,11 @@ class Imgconverter {
     }
 
     // Records the error details and throws the exception
-    private function fail(string $message, string $type, int $line, bool $gcWasEnabled = true): never {
+    private function fail(string $message, string $type, int $line): never {
 
         $this->error['msg'] = 'Error message: ' . $message;
         $this->error['etype'] = 'Error type: ' . $type;
         $this->error['eline'] = 'Error line: ' . $line;
-
-        // Restaura o estado original do Garbage Collection
-        if ( ! $gcWasEnabled ) gc_disable();
 
         throw new RuntimeException($message);
 
