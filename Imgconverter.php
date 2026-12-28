@@ -1079,6 +1079,16 @@ class Imgconverter {
 
         return $imageBlob;
 
+    }
+
+    // Keeps the libraries for getLibraries() and clears the error details
+    private function storeLibrariesAndResetErrors(): void {
+
+        $this->getLibs['chosenLibrary'] = trim(preg_replace('/^.+?:\s*/m', '', $this->error['libraryc']));
+        $this->getLibs['usedLibrary'] = trim(preg_replace('/^.+?:\s*/m', '', $this->error['libraryu']));
+
+        foreach ($this->error as $index => $key) { $this->error[$index] = ''; }
+
     }    
 
     private function realpath( string $path ): string {
@@ -1488,12 +1498,7 @@ class Imgconverter {
 
         if ( is_array($destination) ) {
 
-            // Getting the chosen library and used library.
-            $this->getLibs['chosenLibrary'] = trim(preg_replace('/^.+?:\s*/m', '', $this->error['libraryc']));
-            $this->getLibs['usedLibrary'] = trim(preg_replace('/^.+?:\s*/m', '', $this->error['libraryu']));
-            
-            // Resetting the error message.
-            foreach ($this->error as $index => $key) { $this->error[$index] = ''; }
+            $this->storeLibrariesAndResetErrors();
 
             if ($destination['data'] === 'blob')
                 $destination['data'] = $imageBlob;
@@ -1531,12 +1536,7 @@ class Imgconverter {
 
             }
 
-            // Getting the chosen library and used library.
-            $this->getLibs['chosenLibrary'] = trim(preg_replace('/^.+?:\s*/m', '', $this->error['libraryc']));
-            $this->getLibs['usedLibrary'] = trim(preg_replace('/^.+?:\s*/m', '', $this->error['libraryu']));
-
-            // Resetting the error message.
-            foreach ($this->error as $index => $key) { $this->error[$index] = ''; }
+            $this->storeLibrariesAndResetErrors();
 
             // Restaura o estado original do Garbage Collection
             if ( ! $gcWasEnabled ) gc_disable();
