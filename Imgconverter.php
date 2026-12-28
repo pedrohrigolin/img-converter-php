@@ -842,6 +842,11 @@ class Imgconverter {
             $library = $this->ensureLibraryCanConvert($library, $mime ?? null, $formatconversion[$format], $gdformats ?? [], $imagickformats ?? []);
         }
 
+        // PDF pages saved separately
+        if ($pdfOptions['output'] !== 'stack' && $formatconversion[$format] !== 'pdf' && $library === 'imagick' && $this->isPdf($origin)) {
+            return $this->convertPdfPagesSeparately($origin, $formatconversion[$format], $quality, $background, $destination, $filename, $delete, $pdfOptions);
+        }
+
         // Executes the conversion to the desired format.
         if ( $library === 'imagick' && in_array( strtoupper($formatconversion[$format]), $imagickformats ) ) {
             
@@ -1527,7 +1532,7 @@ class Imgconverter {
                 'resize', 'bestfit', 'enlarge' => is_bool($value),
                 'dpi' => is_int($value) && $value > 0,
                 'pages' => $value === 'all' || $this->arePageNumbers((array) $value),
-                'output' => $value === 'stack',
+                'output' => in_array($value, ['stack', 'zip', 'files'], true),
                 default => false,
             };
 
@@ -1591,8 +1596,8 @@ class Imgconverter {
 
     }
 
-    // Renders the selected pages of a PDF, stacked vertically when there is more than one
-    private function readPdfPages(string|array $origin, string $format, string $background, array $pdfOptions): Imagick {
+    // Renders the selected pages of a PDF. Returns [page number => image]
+    private function renderPdfPages(string|array $origin, string $background, array $pdfOptions): array {
 
         // A temporary copy handles blob input and avoids special characters in the path
         $tempfile = tmpfile();
@@ -1607,8 +1612,6 @@ class Imgconverter {
         $color = $background === '' ? 'white' : 'rgb(' . implode(',', $this->cssColorToRgb($background)) . ')';
 
         $pages = [];
-        $width = 0;
-        $height = 0;
 
         for ($i = 0; $all || $i < count($numbers); $i++) {
 
@@ -1632,15 +1635,25 @@ class Imgconverter {
             $page->setImageBackgroundColor($color);
             $page->setImageAlphaChannel(Imagick::ALPHACHANNEL_REMOVE);
 
-            $pages[] = $page;
-            $width = max($width, $page->getImageWidth());
-            $height += $page->getImageHeight();
+            $pages[$number] = $page;
 
         }
 
         fclose($tempfile);
 
-        if (count($pages) === 1) return $pages[0];
+        return $pages;
+
+    }
+
+    // Returns the selected page of a PDF, or all of them stacked vertically
+    private function readPdfPages(string|array $origin, string $format, string $background, array $pdfOptions): Imagick {
+
+        $pages = $this->renderPdfPages($origin, $background, $pdfOptions);
+
+        if (count($pages) === 1) return reset($pages);
+
+        $width = max(array_map(fn($page) => $page->getImageWidth(), $pages));
+        $height = array_sum(array_map(fn($page) => $page->getImageHeight(), $pages));
 
         $limit = ['jpg' => 65500, 'webp' => 16383, 'gif' => 65535, 'avif' => 65535][$format] ?? null;
 
@@ -1649,7 +1662,7 @@ class Imgconverter {
         }
 
         $stack = new Imagick();
-        $stack->newImage($width, $height, $color);
+        $stack->newImage($width, $height, reset($pages)->getImageBackgroundColor());
         $stack->setImageFormat('png');
 
         $y = 0;
@@ -1663,6 +1676,119 @@ class Imgconverter {
         }
 
         return $stack;
+
+    }
+
+    // Converts PDF pages into separate images, inside a zip or loose in the destination
+    private function convertPdfPagesSeparately(string|array $origin, string $format, int $quality, string $background, string|array|null $destination, ?string $filename, bool $delete, array $pdfOptions): bool|array {
+
+        $toArray = is_array($destination);
+        // With an array destination and no name, uses the origin name, or "page" for blob/base64
+        $target = $toArray ? ($destination['filename'] ?? (is_string($origin) ? $origin : 'page')) : $filename;
+        $name = pathinfo($target, PATHINFO_FILENAME);
+        $directory = $toArray ? '' : dirname($target) . DIRECTORY_SEPARATOR;
+        $quality = max(1, min(100, $quality));
+
+        $pages = $this->renderPdfPages($origin, $background, $pdfOptions);
+
+        $contents = [];
+
+        foreach ($pages as $number => $page) {
+
+            // A single page is a normal image, without the page number
+            $entry = count($pages) === 1 ? "$name.$format" : "$name-$number.$format";
+
+            $contents[$entry] = $this->encodeImageImagick($page, $format, $quality, null);
+            $page->clear();
+
+        }
+
+        $outputs = [];
+        $content = null;
+
+        if (count($contents) === 1) {
+
+            $entry = array_key_first($contents);
+            $content = $contents[$entry];
+
+        }
+        else if ($pdfOptions['output'] === 'zip') {
+
+            $entry = "$name.zip";
+            $content = $this->createZip($contents);
+
+        }
+        else if ($toArray) {
+
+            $this->fail("The 'files' output saves to disk, use 'zip' to receive the content!", 'Invalid output.', __LINE__);
+
+        }
+
+        if ($toArray) {
+
+            $destination['filename'] = $entry;
+            $destination['data'] = $destination['data'] === 'blob' ? $content : base64_encode($content);
+
+        }
+        else {
+
+            foreach ($content === null ? $contents : [$entry => $content] as $file => $data) {
+
+                if (file_put_contents($directory . $file, $data) === false) {
+
+                    foreach ($outputs as $created) unlink($created);
+
+                    $this->fail('An error occurred while converting the file, please try again!', 'Error converting the file!', __LINE__);
+
+                }
+
+                $outputs[] = $directory . $file;
+
+            }
+
+            $this->filename = ['filename' => $content === null ? array_keys($contents) : $entry, 'path' => $directory];
+
+        }
+
+        if ($delete && is_string($origin) && ! in_array(realpath($origin), array_map('realpath', $outputs), true)) {
+
+            if ( ! unlink($origin) ) {
+                $this->fail('The original file could not be deleted, please try again!', 'Original file not deleted!', __LINE__);
+            }
+
+        }
+
+        $this->storeLibrariesAndResetErrors();
+
+        return $toArray ? $destination : true;
+
+    }
+
+    // Builds a zip in a temporary file and returns its content
+    private function createZip(array $contents): string {
+
+        if ( ! class_exists('ZipArchive') ) {
+            $this->fail('The zip extension is required for this output!', 'Zip not available.', __LINE__);
+        }
+
+        $path = sys_get_temp_dir() . DIRECTORY_SEPARATOR . uniqid('imgconverter_', true) . '.zip';
+
+        $zip = new ZipArchive();
+
+        if ($zip->open($path, ZipArchive::CREATE | ZipArchive::EXCL) !== true) {
+            $this->fail('Could not create the zip file!', 'Error creating the zip!', __LINE__);
+        }
+
+        foreach ($contents as $name => $data) {
+            $zip->addFromString($name, $data);
+        }
+
+        $zip->close();
+
+        $content = file_get_contents($path);
+        unlink($path);
+
+        return $content;
 
     }
 
