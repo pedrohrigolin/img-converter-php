@@ -67,7 +67,10 @@ class Imgconverter {
         'height' => 0,
         'resize' => true,
         'bestfit' => true,
-        'mode' => 0
+        'enlarge' => false,
+        'size' => null,
+        'orientation' => null,
+        'dpi' => 72
 
     ];
 
@@ -544,6 +547,10 @@ class Imgconverter {
 
         }
 
+        if ( isset( $config['pdf'] ) ) {
+            $this->pdf = $this->mergePdfOptions($this->pdf, $config['pdf']);
+        }        
+
         if ( isset( $config['strict'] ) ) {
 
             if ( $config['strict'] === false || $config['strict'] === true ) {
@@ -631,7 +638,8 @@ class Imgconverter {
         null|string|array $destination = null, 
         ?int $quality = null, 
         ?bool $delete = null, 
-        ?string $background = null
+        ?string $background = null,
+        ?array $pdf = null
     
     ): bool|array {
 
@@ -687,6 +695,9 @@ class Imgconverter {
 
         // Library detection
         $library = $this->resolveLibrary();
+
+        // PDF options of this call: argument, then configuration, then default
+        $pdfOptions = $this->mergePdfOptions($this->pdf, $pdf ?? []);
 
         $format = strtolower($format);
 
@@ -836,7 +847,7 @@ class Imgconverter {
         // Executes the conversion to the desired format.
         if ( $library === 'imagick' && in_array( strtoupper($formatconversion[$format]), $imagickformats ) ) {
             
-            $imageBlob = $this->convertWithImagick($origin, $formatconversion[$format], $quality, $background, $destination, $filename);
+            $imageBlob = $this->convertWithImagick($origin, $formatconversion[$format], $quality, $background, $destination, $filename, $pdfOptions);
 
         }
         else if (extension_loaded('gd') && in_array($mime, $gdformats['read']) && in_array($formatconversion[$format], $gdformats['create'])) {
@@ -1361,13 +1372,18 @@ class Imgconverter {
     }
 
     // Converts using Imagick. Returns the content when the destination is an array
-    private function convertWithImagick(string|array $origin, string $format, int $quality, string $background, string|array|null $destination, ?string $filename): ?string {
+    private function convertWithImagick(string|array $origin, string $format, int $quality, string $background, string|array|null $destination, ?string $filename, array $pdfOptions): ?string {
         
         unset($imagickformats);
         
         $quality = max( 1, min(100, $quality) ); // Ensure quality is between 1 and 100
 
         $image = new Imagick();
+
+        // Resolution used to render vector input, such as PDF
+        if ($pdfOptions['dpi'] !== 72) {
+            $image->setResolution($pdfOptions['dpi'], $pdfOptions['dpi']);
+        }        
 
         try {
 
@@ -1410,6 +1426,11 @@ class Imgconverter {
                         $background = $imPixel;
                     
                     }
+
+                    // A page with a defined size gets white margins unless a background is given
+                    if ($background === '' && $format === 'pdf' && ($pdfOptions['size'] !== null || ($pdfOptions['width'] > 0 && $pdfOptions['height'] > 0))) {
+                        $background = new ImagickPixel('white');
+                    }                    
                     
                     if ($background === '') {
 
@@ -1419,7 +1440,7 @@ class Imgconverter {
 
                     }
 
-                    $newImage = $this->composeImagick($image, $format, $background);
+                    $newImage = $this->composeImagick($image, $format, $background, $pdfOptions);
 
                     // Replaces the original image with the new image
                     $image = $newImage;
@@ -1470,8 +1491,71 @@ class Imgconverter {
 
     }
 
+    // Merges and validates PDF options. Returns the resulting array
+    private function mergePdfOptions(array $current, array $options): array {
+
+        $options = array_change_key_case($options, CASE_LOWER);
+
+        // A new size replaces the width and height previously defined
+        if ( isset($options['size']) && ! isset($options['width']) && ! isset($options['height']) ) {
+            $current['width'] = 0;
+            $current['height'] = 0;
+        }
+
+        foreach ($options as $key => $value) {
+
+            $valid = match ($key) {
+                'size' => $value === null || (is_string($value) && isset(self::PAGE_SIZES[strtolower($value)])),
+                'width', 'height' => is_int($value) && $value >= 0,
+                'orientation' => in_array($value, [null, 'portrait', 'landscape', 'auto'], true),
+                'resize', 'bestfit', 'enlarge' => is_bool($value),
+                'dpi' => is_int($value) && $value > 0,
+                default => false,
+            };
+
+            if ( ! $valid ) {
+                $this->fail("Invalid PDF option: $key", 'Invalid PDF option.', __LINE__);
+            }
+
+            $current[$key] = $value;
+
+        }
+
+        return $current;
+
+    }
+
+    // Page size in pixels, from points and dpi. Returns [0, 0] when no page is defined
+    private function getPdfPageSize(array $pdfOptions, int $imageWidth, int $imageHeight): array {
+
+        $size = $pdfOptions['size'] === null ? ['width' => 0, 'height' => 0] : self::PAGE_SIZES[strtolower($pdfOptions['size'])];
+
+        // Manual measures have priority over the size name
+        $width = $pdfOptions['width'] ?: $size['width'];
+        $height = $pdfOptions['height'] ?: $size['height'];
+
+        $orientation = $pdfOptions['orientation'];
+
+        if ($orientation === 'auto') {
+            $orientation = $imageWidth > $imageHeight ? 'landscape' : 'portrait';
+        }
+
+        if ($orientation === 'landscape') {
+            [$width, $height] = [max($width, $height), min($width, $height)];
+        }
+        else if ($orientation === 'portrait') {
+            [$width, $height] = [min($width, $height), max($width, $height)];
+        }
+
+        return [
+            (int) round($width * $pdfOptions['dpi'] / 72),
+            (int) round($height * $pdfOptions['dpi'] / 72),
+        ];
+
+    }    
+
     // Places the image, centred, over a canvas filled with the background colour
-    private function composeImagick(Imagick $image, string $format, ImagickPixel|string $background): Imagick {
+    private function composeImagick(Imagick $image, string $format, ImagickPixel|string $background, array $pdfOptions): Imagick {
 
         $width = $image->getImageWidth();
         $height = $image->getImageHeight();
@@ -1479,29 +1563,36 @@ class Imgconverter {
         // The pdf options define the page size
         if ($format === 'pdf') {
 
-            if ($this->pdf['resize'] && $this->pdf['width'] > 0 && $this->pdf['height'] > 0) {
+            [$pageWidth, $pageHeight] = $this->getPdfPageSize($pdfOptions, $width, $height);
 
-                $maxWidth = $this->pdf['width'];
-                $maxHeight = $this->pdf['height'];
+            if ($pdfOptions['resize'] && $pageWidth > 0 && $pageHeight > 0) {
 
-                // Mode 0 never enlarges the image
-                if ($this->pdf['mode'] === 0) {
+                $maxWidth = $pageWidth;
+                $maxHeight = $pageHeight;
+
+                if ( ! $pdfOptions['enlarge'] ) {
                     $maxWidth = min($maxWidth, $width);
                     $maxHeight = min($maxHeight, $height);
                 }
 
-                $image->adaptiveResizeImage($maxWidth, $maxHeight, $this->pdf['bestfit']);
+                $image->adaptiveResizeImage($maxWidth, $maxHeight, $pdfOptions['bestfit']);
 
             }
 
-            $width = max($image->getImageWidth(), $this->pdf['width']);
-            $height = max($image->getImageHeight(), $this->pdf['height']);
+            $width = max($image->getImageWidth(), $pageWidth);
+            $height = max($image->getImageHeight(), $pageHeight);
 
         }
 
         $canvas = new Imagick();
         $canvas->newImage($width, $height, $background);
         $canvas->setImageFormat($image->getImageFormat());
+
+        // The resolution gives the PDF page its physical size
+        if ($format === 'pdf') {
+            $canvas->setImageUnits(Imagick::RESOLUTION_PIXELSPERINCH);
+            $canvas->setImageResolution($pdfOptions['dpi'], $pdfOptions['dpi']);
+        }        
 
         $x = (int) round(($width - $image->getImageWidth()) / 2);
         $y = (int) round(($height - $image->getImageHeight()) / 2);
