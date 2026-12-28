@@ -821,6 +821,42 @@ class Imgconverter {
 
     }    
 
+    // Returns the chosen library if it can convert, or the other one when strict mode is off
+    private function ensureLibraryCanConvert(string $library, ?string $mime, string $format, array $gdformats, array $imagickformats, bool $gcWasEnabled): string {
+
+        $can = [
+
+            'gd' => extension_loaded('gd') && in_array($mime, $gdformats['read']) && in_array($format, $gdformats['create']),
+
+            'imagick' => extension_loaded('imagick') && in_array(strtoupper($format), $imagickformats),
+
+        ];
+
+        if ($can[$library]) return $library;
+
+        $other = $library === 'gd' ? 'imagick' : 'gd';
+
+        if ( ! $can[$other] ) {
+
+            $this->fail('Image manipulation library (Imagick or GD Image) not available!', 'No image manipulation library available!', __LINE__, $gcWasEnabled);
+
+        }
+
+        if ($this->strict !== false) {
+
+            $name = ucfirst($library);
+            $otherName = ucfirst($other);
+
+            $this->fail("The $name library cannot convert the image, try to use $otherName!", 'Cannot convert image!', __LINE__, $gcWasEnabled);
+
+        }
+
+        $this->error['libraryu'] = 'Used library: ' . ucfirst($other);
+
+        return $other;
+
+    }
+
     private function realpath( string $path ): string {
 
         $path = preg_replace( self::REGEX_SPACE_UNI, '', $path ) ?? $path;
@@ -1197,58 +1233,7 @@ class Imgconverter {
         
         // Check if the chosen library can convert the file. If cannot, check if can be used another library.
         if ($this->error['libraryc'] !== '') {
-
-            if ($library === 'gd') {
-
-                if ( ! ( extension_loaded('gd') && in_array($mime, $gdformats['read']) && in_array($formatconversion[$format], $gdformats['create']) ) ) {
-                
-                    if ( ! ( extension_loaded('imagick') && in_array(strtoupper($formatconversion[$format]), $imagickformats) ) ) {
-                
-                        $this->fail('Image manipulation library (Imagick or GD Image) not available!', 'No image manipulation library available!', __LINE__, $gcWasEnabled);
-                
-                    } 
-                    else if ($this->strict === false) {
-                    
-                        $library = 'imagick';
-                    
-                        $this->error['libraryu'] = 'Used library: Imagick';
-                    
-                    } 
-                    else {
-                    
-                        $this->fail('The Gd library cannot convert the image, try to use Imagick!', 'Cannot convert image!', __LINE__, $gcWasEnabled);
-                    
-                    }
-
-                }
-
-            } 
-            else {
-            
-                if ( ! ( extension_loaded('imagick') && in_array(strtoupper($formatconversion[$format]), $imagickformats) ) ) {
-            
-                    if ( ! ( extension_loaded('gd') && in_array($mime, $gdformats['read']) && in_array($formatconversion[$format], $gdformats['create']) ) ) {
-            
-                        $this->fail('Image manipulation library (Imagick or GD Image) not available!', 'No image manipulation library available!', __LINE__, $gcWasEnabled);
-            
-                    } 
-                    else if ($this->strict === false) {
-                    
-                        $library = 'gd';
-                    
-                        $this->error['libraryu'] = 'Used library: Gd';
-                    
-                    } 
-                    else {
-                    
-                        $this->fail('The Imagick library cannot convert the image, try to use Gd!', 'Cannot convert image!', __LINE__, $gcWasEnabled);
-                    
-                    }
-
-                }
-
-            }
-
+            $library = $this->ensureLibraryCanConvert($library, $mime ?? null, $formatconversion[$format], $gdformats ?? [], $imagickformats ?? [], $gcWasEnabled);
         }
 
         // Executes the conversion to the desired format.
