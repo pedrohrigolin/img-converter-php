@@ -857,6 +857,230 @@ class Imgconverter {
 
     }
 
+    // Converts using Imagick. Returns the content when the destination is an array
+    private function convertWithImagick(string|array $origin, string $format, int $quality, string $background, string|array|null $destination, ?string $filename): ?string {
+        
+        unset($imagickformats);
+        gc_collect_cycles();
+        
+        $quality = max( 1, min(100, $quality) ); // Ensure quality is between 1 and 100
+
+        $image = new Imagick();
+
+        try {
+
+            if ( is_array($origin) ) {
+            
+                if ( array_key_exists('base64', $origin) ) {
+            
+                    $image->readImageBlob( $origin['base64'] );
+            
+                }
+                else {
+            
+                    $image->readImageBlob( $origin['blob'] );
+            
+                }
+            
+            }
+            else {
+            
+                $image->readImage($origin);
+            
+            }
+
+            if ( ! in_array($format, self::TRANSPARENT_FORMATS) ) {
+                
+                if ( $image->getImageAlphaChannel() || $format === 'pdf' ) {
+
+                    $background === '' ?: $background = $this->cssColorToRgb($background);
+
+                    $background === '' ?: $background = 'rgb(' . implode(',', $background) . ')';
+
+                    if ( $background !== '' && class_exists('ImagickPixel') ) {
+
+                        $imPixel = new ImagickPixel();
+                    
+                    }
+
+                    if ( isset($imPixel) && $imPixel->setColor($background) ) {
+
+                        $background = $imPixel;
+                    
+                    }
+                    
+                    if ($background === '') {
+
+                        $rgb = implode(',', $this->getAutoBackgroundImagick($image));
+
+                        $background = new ImagickPixel("rgb($rgb)");
+
+                    }
+
+                    $newImage = $this->composeImagick($image, $format, $background);
+
+                    // Replaces the original image with the new image
+                    $image = $newImage;
+
+                    // Liberando memória.
+                    if(isset($imPixel)){
+
+                        $imPixel->clear();
+                    
+                        $imPixel->destroy();
+                        
+                        unset($imPixel);
+                    
+                    }
+
+                    unset($background);
+                    unset($width);
+                    unset($height);
+                    gc_collect_cycles();
+
+                    
+                }
+                else
+                    $this->error['background'] = '';
+                
+            }
+            else
+                $this->error['background'] = '';
+
+            $imageBlob = $this->encodeImageImagick($image, $format, $quality, is_array($destination) ? null : $filename);
+
+        }
+        finally {
+            
+            $image->clear();
+            $image->destroy();
+
+            unset($image);
+
+            if (isset($newImage)) {
+                $newImage->clear();
+                $newImage->destroy();
+                unset($newImage);
+            }
+
+            gc_collect_cycles();
+            
+        }
+
+        return $imageBlob;
+
+    }
+
+    // Converts using GD. Returns the content when the destination is an array
+    private function convertWithGd(string|array $origin, ?string $mime, string $format, int $quality, string $background, string|array|null $destination, ?string $filename): ?string {
+        
+        // Limpando a memória.
+        unset($gdformats);
+        gc_collect_cycles();
+
+        if ($format === 'png') {
+
+            // Setting the quality number for png.
+            if ( ! extension_loaded('zlib') ) {
+
+                $quality = max(0, min(100, $quality)); // Ensure quality is between 0 and 100
+
+                $quality = ($quality === 0) ? 9 : round(9 - round($quality / 10));
+
+            }
+            else {
+
+                $quality = max(0, min(100, $quality)); // Ensure quality is between 0 and 100
+
+                $quality = ($quality === 0) ? 9 : round(9 - (round($quality / 10) - 1));
+
+                $quality = max(0, min(9, $quality)); // Ensure quality is between 0 and 9
+
+            }
+
+            $image = $this->loadImageGd($origin, $mime);
+
+            imagepalettetotruecolor($image);
+
+            imagesavealpha($image, true);
+            imagealphablending($image, false);
+
+            if ( is_array($destination) ) $filename = null;
+
+            $imageBlob = $this->encodeImageGd($image, 'png', $quality, $filename);
+
+            // Limpando a memória.
+            imagedestroy($image);
+            unset($image);
+            gc_collect_cycles();
+
+        } 
+        else {
+
+            $quality = max(0, min(100, $quality)); // Ensure quality is between 0 and 100
+
+            $image = $this->loadImageGd($origin, $mime);
+
+            imagepalettetotruecolor($image);
+
+            // Getting the predominant color in the image to define the background color.
+            // Although gif accepts transparency, it does not work with gd image, so transparency is removed.
+            if ( $this->hasTransparencyTrueColor($image) ) {
+
+                if ($format === 'gif' || !in_array($format, self::TRANSPARENT_FORMATS)) {
+                   
+                    $background === '' ?: $background = $this->cssColorToRgb($background);
+
+                    $fill = $background === '' ? $this->getAutoBackgroundGd($image) : $background;
+
+                    $width = imagesx($image);
+                    $height = imagesy($image);
+
+                    $newImage = imagecreatetruecolor($width, $height);
+                    imagefill($newImage, 0, 0, imagecolorallocate($newImage, $fill[0], $fill[1], $fill[2]));
+
+                    // Copies the image to the new image, preserving transparency
+                    imagecopy($newImage, $image, 0, 0, 0, 0, $width, $height);
+
+                    $image = $newImage;
+
+                    unset($newImage);
+                    unset($width);
+                    unset($height);
+                    unset($background);
+                    gc_collect_cycles();
+
+                }
+                else {
+
+                    imagealphablending($image, false);
+                    imagesavealpha($image, true);
+
+                    $this->error['background'] = '';
+
+                }
+
+            }
+            else {
+
+                $this->error['background'] = '';
+
+            }
+
+            if ( is_array($destination) ) $filename = null;
+
+            $imageBlob = $this->encodeImageGd($image, $format, $quality, $filename);
+
+            imagedestroy($image);
+            unset($image);
+            gc_collect_cycles();
+
+        }
+
+        return $imageBlob;
+
+    }    
+
     private function realpath( string $path ): string {
 
         $path = preg_replace( self::REGEX_SPACE_UNI, '', $path ) ?? $path;
@@ -1239,218 +1463,12 @@ class Imgconverter {
         // Executes the conversion to the desired format.
         if ( $library === 'imagick' && in_array( strtoupper($formatconversion[$format]), $imagickformats ) ) {
             
-            unset($imagickformats);
-            gc_collect_cycles();
-            
-            $quality = max( 1, min(100, $quality) ); // Ensure quality is between 1 and 100
-
-            $image = new Imagick();
-
-            try {
-
-                if ( is_array($origin) ) {
-                
-                    if ( array_key_exists('base64', $origin) ) {
-                
-                        $image->readImageBlob( $origin['base64'] );
-                
-                    }
-                    else {
-                
-                        $image->readImageBlob( $origin['blob'] );
-                
-                    }
-                
-                }
-                else {
-                
-                    $image->readImage($origin);
-                
-                }
-
-                if ( ! in_array($formatconversion[$format], self::TRANSPARENT_FORMATS) ) {
-                    
-                    if ( $image->getImageAlphaChannel() || $formatconversion[$format] === 'pdf' ) {
-
-                        $background === '' ?: $background = $this->cssColorToRgb($background);
-
-                        $background === '' ?: $background = 'rgb(' . implode(',', $background) . ')';
-
-                        if ( $background !== '' && class_exists('ImagickPixel') ) {
-
-                            $imPixel = new ImagickPixel();
-                        
-                        }
-
-                        if ( isset($imPixel) && $imPixel->setColor($background) ) {
-
-                            $background = $imPixel;
-                        
-                        }
-                        
-                        if ($background === '') {
-
-                            $rgb = implode(',', $this->getAutoBackgroundImagick($image));
-
-                            $background = new ImagickPixel("rgb($rgb)");
-
-                        }
-
-                        $newImage = $this->composeImagick($image, $formatconversion[$format], $background);
-
-                        // Replaces the original image with the new image
-                        $image = $newImage;
-
-                        // Liberando memória.
-                        if(isset($imPixel)){
-
-                            $imPixel->clear();
-                        
-                            $imPixel->destroy();
-                            
-                            unset($imPixel);
-                        
-                        }
-
-                        unset($background);
-                        unset($width);
-                        unset($height);
-                        gc_collect_cycles();
-
-                        
-                    }
-                    else
-                        $this->error['background'] = '';
-                    
-                }
-                else
-                    $this->error['background'] = '';
-
-                $imageBlob = $this->encodeImageImagick($image, $formatconversion[$format], $quality, is_array($destination) ? null : $filename);
-
-            }
-            finally {
-                
-                $image->clear();
-                $image->destroy();
-
-                unset($image);
-
-                if (isset($newImage)) {
-                    $newImage->clear();
-                    $newImage->destroy();
-                    unset($newImage);
-                }
-
-                gc_collect_cycles();
-                
-            }
+            $imageBlob = $this->convertWithImagick($origin, $formatconversion[$format], $quality, $background, $destination, $filename);
 
         }
         else if (extension_loaded('gd') && in_array($mime, $gdformats['read']) && in_array($formatconversion[$format], $gdformats['create'])) {
             
-            // Limpando a memória.
-            unset($gdformats);
-            gc_collect_cycles();
-
-            if ($formatconversion[$format] === 'png') {
-
-                // Setting the quality number for png.
-                if ( ! extension_loaded('zlib') ) {
-
-                    $quality = max(0, min(100, $quality)); // Ensure quality is between 0 and 100
-
-                    $quality = ($quality === 0) ? 9 : round(9 - round($quality / 10));
-
-                }
-                else {
-
-                    $quality = max(0, min(100, $quality)); // Ensure quality is between 0 and 100
-
-                    $quality = ($quality === 0) ? 9 : round(9 - (round($quality / 10) - 1));
-
-                    $quality = max(0, min(9, $quality)); // Ensure quality is between 0 and 9
-
-                }
-
-                $image = $this->loadImageGd($origin, $mime);
-
-                imagepalettetotruecolor($image);
-
-                imagesavealpha($image, true);
-                imagealphablending($image, false);
-
-                if ( is_array($destination) ) $filename = null;
-
-                $imageBlob = $this->encodeImageGd($image, 'png', $quality, $filename);
-
-                // Limpando a memória.
-                imagedestroy($image);
-                unset($image);
-                gc_collect_cycles();
-
-            } 
-            else {
-
-                $quality = max(0, min(100, $quality)); // Ensure quality is between 0 and 100
-
-                $image = $this->loadImageGd($origin, $mime);
-
-                imagepalettetotruecolor($image);
-
-                // Getting the predominant color in the image to define the background color.
-                // Although gif accepts transparency, it does not work with gd image, so transparency is removed.
-                if ( $this->hasTransparencyTrueColor($image) ) {
-
-                    if ($formatconversion[$format] === 'gif' || !in_array($formatconversion[$format], self::TRANSPARENT_FORMATS)) {
-                       
-                        $background === '' ?: $background = $this->cssColorToRgb($background);
-
-                        $fill = $background === '' ? $this->getAutoBackgroundGd($image) : $background;
-
-                        $width = imagesx($image);
-                        $height = imagesy($image);
-
-                        $newImage = imagecreatetruecolor($width, $height);
-                        imagefill($newImage, 0, 0, imagecolorallocate($newImage, $fill[0], $fill[1], $fill[2]));
-
-                        // Copies the image to the new image, preserving transparency
-                        imagecopy($newImage, $image, 0, 0, 0, 0, $width, $height);
-
-                        $image = $newImage;
-
-                        unset($newImage);
-                        unset($width);
-                        unset($height);
-                        unset($background);
-                        gc_collect_cycles();
-
-                    }
-                    else {
-
-                        imagealphablending($image, false);
-                        imagesavealpha($image, true);
-
-                        $this->error['background'] = '';
-
-                    }
-
-                }
-                else {
-
-                    $this->error['background'] = '';
-
-                }
-
-                if ( is_array($destination) ) $filename = null;
-
-                $imageBlob = $this->encodeImageGd($image, $formatconversion[$format], $quality, $filename);
-
-                imagedestroy($image);
-                unset($image);
-                gc_collect_cycles();
-
-            }
+            $imageBlob = $this->convertWithGd($origin, $mime, $formatconversion[$format], $quality, $background, $destination, $filename);
 
         }
         else {
