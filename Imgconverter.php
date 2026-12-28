@@ -645,6 +645,11 @@ class Imgconverter {
     
     ): bool|array {
 
+        // A list of files becomes a single PDF
+        if (is_array($origin) && isset($origin[0])) {
+            return $this->convertListToPdf($origin, $format, $filename, $destination, $quality, $delete, $background, $pdf);
+        }
+
         $this->brightness = max( 0, min( 255, $this->brightness ) );
         
         // ??: Pq "1" ou ""?
@@ -705,16 +710,7 @@ class Imgconverter {
 
         $formatconversion = self::FORMATS;
 
-        $mimetypes = self::MIME_TYPES;
-
-        // SVG and PostScript are only accepted when explicitly enabled
-        if ( ! $this->allowSvg ) {
-            $mimetypes = array_diff($mimetypes, ['image/svg+xml']);
-        }
-
-        if ( ! $this->allowPostScript ) {
-            $mimetypes = array_diff($mimetypes, ['application/postscript', 'application/eps', 'application/x-eps', 'image/eps', 'image/x-eps']);
-        }
+        $mimetypes = $this->getAcceptedMimeTypes();
         
         // Getting the formats supported by the gd extension.
         if ( extension_loaded('gd') ) {
@@ -1374,7 +1370,7 @@ class Imgconverter {
     }
 
     // Converts using Imagick. Returns the content when the destination is an array
-    private function convertWithImagick(string|array $origin, string $format, int $quality, string $background, string|array|null $destination, ?string $filename, array $pdfOptions): ?string {
+    private function convertWithImagick(string|array $origin, string $format, int $quality, string $background, string|array|null $destination, ?string $filename, array $pdfOptions, ?Imagick $document = null): ?string {
         
         unset($imagickformats);
         
@@ -1476,7 +1472,20 @@ class Imgconverter {
             else
                 $this->error['background'] = '';
 
-            $imageBlob = $this->encodeImageImagick($image, $format, $quality, is_array($destination) ? null : $filename);
+            // When building a list, the page is added to the document instead of being saved
+            if ($document !== null) {
+
+                $image->setImageFormat('pdf');
+                $image->setImageCompressionQuality($quality);
+                $document->addImage($image);
+                $imageBlob = null;
+
+            }
+            else {
+
+                $imageBlob = $this->encodeImageImagick($image, $format, $quality, is_array($destination) ? null : $filename);
+
+            }
 
         }
         finally {
@@ -1654,6 +1663,147 @@ class Imgconverter {
         }
 
         return $stack;
+
+    }
+
+    // MIME types accepted as input, according to the configuration
+    private function getAcceptedMimeTypes(): array {
+
+        $mimetypes = self::MIME_TYPES;
+
+        // SVG and PostScript are only accepted when explicitly enabled
+        if ( ! $this->allowSvg ) {
+            $mimetypes = array_diff($mimetypes, ['image/svg+xml']);
+        }
+
+        if ( ! $this->allowPostScript ) {
+            $mimetypes = array_diff($mimetypes, ['application/postscript', 'application/eps', 'application/x-eps', 'image/eps', 'image/x-eps']);
+        }
+
+        return $mimetypes;
+
+    }
+
+    // Creates one PDF with a page for each item of the list (path, blob or base64)
+    private function convertListToPdf(array $items, ?string $format, ?string $filename, string|array|null $destination, ?int $quality, ?bool $delete, ?string $background, ?array $pdf): bool|array {
+
+        // Priority: argument, then configuration, then default value
+        $format      ??= $this->params['format'] ?: '';
+        $filename    ??= $this->params['filename'] ?: null;
+        $destination ??= $this->params['destination'] ?: null;
+        $quality     ??= (int) ($this->params['quality'] ?? 100);
+        $delete      ??= (bool) $this->params['delete'];
+        $background  ??= $this->params['background'] ?: '';
+
+        foreach ($this->error as $index => $key) { $this->error[$index] = ''; }
+
+        $this->filename = null;
+
+        if (strtolower($format) !== 'pdf') {
+            $this->fail('A list of files can only be converted to pdf!', 'Invalid format.', __LINE__);
+        }
+
+        if ($filename !== null && strpbrk($filename, '/\\') !== false) {
+            throw new InvalidArgumentException("The parameter \$filename cannot contain slashes.");
+        }
+
+        if ( ! extension_loaded('imagick') || ($this->library === 'gd' && $this->strict) ) {
+            $this->fail('A PDF can only be created with the Imagick library!', 'Cannot convert image!', __LINE__);
+        }
+
+        $this->brightness = max( 0, min( 255, $this->brightness ) );
+        $this->error['libraryu'] = 'Used library: Imagick';
+
+        $pdfOptions = $this->mergePdfOptions($this->pdf, $pdf ?? []);
+        $mimetypes = $this->getAcceptedMimeTypes();
+        $paths = [];
+
+        // Every item is validated before anything is converted
+        foreach ($items as $index => $item) {
+
+            $number = $index + 1;
+
+            if (is_string($item)) {
+
+                $item = $this->realpath($item);
+
+                if ( ! file_exists($item) ) {
+                    $this->fail("Item $number of the list does not exist!", 'File not found!', __LINE__);
+                }
+
+                $paths[] = $item;
+                $mimeType = mime_content_type($item);
+
+            }
+            else if (is_array($item) && isset($item['base64'])) {
+
+                $item = ['base64' => base64_decode($item['base64'])];
+                $mimeType = $this->getDataMimeType($item['base64']);
+
+            }
+            else if (is_array($item) && isset($item['blob'])) {
+
+                $mimeType = $this->getDataMimeType($item['blob']);
+
+            }
+            else {
+                $this->fail("Item $number of the list must be a path, blob or base64!", 'Invalid array!', __LINE__);
+            }
+
+            if ($mimeType === 'application/pdf' || ! in_array($mimeType, $mimetypes)) {
+                $this->fail("The format of item $number of the list is not accepted!", 'File format not accepted!', __LINE__);
+            }
+
+            $items[$index] = $item;
+
+        }
+
+        [$destination, $filename] = $this->resolveOutput($paths[0] ?? $items[0], $destination, $filename, 'pdf');
+
+        $document = new Imagick();
+
+        try {
+
+            foreach ($items as $item) {
+                $this->convertWithImagick($item, 'pdf', $quality, $background, ['data' => 'blob'], null, $pdfOptions, $document);
+            }
+
+            if (is_array($destination)) {
+
+                $content = $document->getImagesBlob();
+                $destination['data'] = $destination['data'] === 'blob' ? $content : base64_encode($content);
+
+                $this->storeLibrariesAndResetErrors();
+
+                return $destination;
+
+            }
+
+            if ( ! $document->writeImages($filename, true) || ! file_exists($filename) ) {
+                $this->fail('An error occurred while converting the file, please try again!', 'Error converting the file!', __LINE__);
+            }
+
+        }
+        finally {
+            $document->clear();
+        }
+
+        // Deletes the original files, except the one replaced by the PDF
+        if ($delete) {
+
+            foreach (array_unique($paths) as $path) {
+
+                if (realpath($path) !== realpath($filename) && ! unlink($path)) {
+                    $this->fail('The original file could not be deleted, please try again!', 'Original file not deleted!', __LINE__);
+                }
+
+            }
+
+        }
+
+        $this->storeLibrariesAndResetErrors();
+
+        return true;
 
     }
 
