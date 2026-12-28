@@ -70,7 +70,9 @@ class Imgconverter {
         'enlarge' => false,
         'size' => null,
         'orientation' => null,
-        'dpi' => 72
+        'dpi' => 72,
+        'pages' => 1,
+        'output' => 'stack'
 
     ];
 
@@ -1387,7 +1389,12 @@ class Imgconverter {
 
         try {
 
-            if ( is_array($origin) ) {
+            if ($format !== 'pdf' && $this->isPdf($origin)) {
+
+                $image = $this->readPdfPages($origin, $format, $background, $pdfOptions);
+
+            }
+            else if ( is_array($origin) ) {
             
                 if ( array_key_exists('base64', $origin) ) {
             
@@ -1510,6 +1517,8 @@ class Imgconverter {
                 'orientation' => in_array($value, [null, 'portrait', 'landscape', 'auto'], true),
                 'resize', 'bestfit', 'enlarge' => is_bool($value),
                 'dpi' => is_int($value) && $value > 0,
+                'pages' => $value === 'all' || $this->arePageNumbers((array) $value),
+                'output' => $value === 'stack',
                 default => false,
             };
 
@@ -1552,7 +1561,101 @@ class Imgconverter {
             (int) round($height * $pdfOptions['dpi'] / 72),
         ];
 
-    }    
+    }
+
+    // True when every item is a positive integer or numeric string
+    private function arePageNumbers(array $pages): bool {
+
+        foreach ($pages as $page) {
+            if ( ! (is_int($page) || is_string($page)) || ! preg_match('/^[1-9]\d*$/', (string) $page) ) return false;
+        }
+
+        return $pages !== [];
+
+    }
+
+    private function isPdf(string|array $origin): bool {
+
+        $mimeType = is_array($origin) ? $this->getDataMimeType($origin['base64'] ?? $origin['blob']) : mime_content_type($origin);
+
+        return $mimeType === 'application/pdf';
+
+    }
+
+    // Renders the selected pages of a PDF, stacked vertically when there is more than one
+    private function readPdfPages(string|array $origin, string $format, string $background, array $pdfOptions): Imagick {
+
+        // A temporary copy handles blob input and avoids special characters in the path
+        $tempfile = tmpfile();
+        fwrite($tempfile, is_array($origin) ? ($origin['base64'] ?? $origin['blob']) : file_get_contents($origin));
+        $source = 'pdf:' . stream_get_meta_data($tempfile)['uri'];
+
+        // The page count reported by ImageMagick is not reliable, so pages are read one by one
+        $all = $pdfOptions['pages'] === 'all';
+        $numbers = $all ? [] : array_values(array_unique(array_map('intval', (array) $pdfOptions['pages'])));
+
+        // Pages are white unless a background is given
+        $color = $background === '' ? 'white' : 'rgb(' . implode(',', $this->cssColorToRgb($background)) . ')';
+
+        $pages = [];
+        $width = 0;
+        $height = 0;
+
+        for ($i = 0; $all || $i < count($numbers); $i++) {
+
+            $number = $all ? $i + 1 : $numbers[$i];
+
+            $page = new Imagick();
+            $page->setResolution($pdfOptions['dpi'], $pdfOptions['dpi']);
+
+            try {
+                $page->readImage($source . '[' . ($number - 1) . ']');
+            }
+            catch (ImagickException $e) {
+
+                // With 'all', the first page that cannot be read marks the end
+                if ($all && $pages !== []) break;
+
+                $this->fail("Could not read page $number of the PDF!", 'Page not found.', __LINE__);
+
+            }
+
+            $page->setImageBackgroundColor($color);
+            $page->setImageAlphaChannel(Imagick::ALPHACHANNEL_REMOVE);
+
+            $pages[] = $page;
+            $width = max($width, $page->getImageWidth());
+            $height += $page->getImageHeight();
+
+        }
+
+        fclose($tempfile);
+
+        if (count($pages) === 1) return $pages[0];
+
+        $limit = ['jpg' => 65500, 'webp' => 16383, 'gif' => 65535, 'avif' => 65535][$format] ?? null;
+
+        if ($limit !== null && max($width, $height) > $limit) {
+            $this->fail("The stacked image exceeds the $format size limit, use png or fewer pages!", 'Image too large for the format.', __LINE__);
+        }
+
+        $stack = new Imagick();
+        $stack->newImage($width, $height, $color);
+        $stack->setImageFormat('png');
+
+        $y = 0;
+
+        foreach ($pages as $page) {
+
+            $stack->compositeImage($page, Imagick::COMPOSITE_OVER, intdiv($width - $page->getImageWidth(), 2), $y);
+            $y += $page->getImageHeight();
+            $page->clear();
+
+        }
+
+        return $stack;
+
+    }
 
     // Places the image, centred, over a canvas filled with the background colour
     private function composeImagick(Imagick $image, string $format, ImagickPixel|string $background, array $pdfOptions): Imagick {
