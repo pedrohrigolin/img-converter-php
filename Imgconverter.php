@@ -2932,6 +2932,8 @@ class Imgconverter {
 
         $temp = dirname($filename) . DIRECTORY_SEPARATOR . '.' . uniqid('imgconverter_', true) . '.tmp';
 
+        error_clear_last();
+
         $saved = $content !== ''
             && ( ! file_exists($filename) || is_writable($filename) )
             && @file_put_contents($temp, $content) === strlen($content);
@@ -2943,9 +2945,12 @@ class Imgconverter {
 
         if ( ! $saved || ! @rename($temp, $filename) ) {
 
+            // The warning is hidden from the output, but its reason is kept for display_errors()
+            $reason = error_get_last()['message'] ?? '';
+
             if (is_file($temp)) unlink($temp);
 
-            $this->error['destination'] = 'Destination for the file after conversion: ' . $filename;
+            $this->error['destination'] = 'Destination for the file after conversion: ' . $filename . ($reason === '' ? '' : " ($reason)");
 
             $this->fail('An error occurred while converting the file, please try again!', 'Error converting the file!', __LINE__);
 
@@ -2954,7 +2959,7 @@ class Imgconverter {
     }
 
     // Records the error details and throws the exception
-    private function fail(string $message, string $type, int $line): never {
+    private function fail(string $message, string $type, int $line): void {
 
         $this->error['msg'] = 'Error message: ' . $message;
         $this->error['etype'] = 'Error type: ' . $type;
