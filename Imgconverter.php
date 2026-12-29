@@ -76,6 +76,16 @@ class Imgconverter {
 
     ];
 
+    // Frames of animated GIF and WebP. Null means the default of the output format
+    private $animation = [
+
+        'frames' => null,
+        'output' => null,
+        'delay' => 100,
+        'loop' => null
+
+    ];
+
     // TODO: Arrumar a ordem dos parâmteros.
 
     // Variable to store the chosen library and used library for image conversion.
@@ -549,6 +559,10 @@ class Imgconverter {
 
         }
 
+        if ( isset( $config['animation'] ) ) {
+            $this->animation = $this->mergeAnimationOptions($this->animation, $config['animation']);
+        }        
+
         if ( isset( $config['pdf'] ) ) {
             $this->pdf = $this->mergePdfOptions($this->pdf, $config['pdf']);
         }        
@@ -641,13 +655,14 @@ class Imgconverter {
         ?int $quality = null, 
         ?bool $delete = null, 
         ?string $background = null,
-        ?array $pdf = null
+        ?array $pdf = null,
+        ?array $animation = null
     
     ): bool|array {
 
-        // A list of files becomes a single PDF
+        // A list of files becomes a single PDF, GIF or WebP
         if (is_array($origin) && isset($origin[0])) {
-            return $this->convertListToPdf($origin, $format, $filename, $destination, $quality, $delete, $background, $pdf);
+            return $this->convertListToPdf($origin, $format, $filename, $destination, $quality, $delete, $background, $pdf, $animation);
         }
 
         $this->brightness = max( 0, min( 255, $this->brightness ) );
@@ -840,6 +855,30 @@ class Imgconverter {
         // Check if the chosen library can convert the file. If cannot, check if can be used another library.
         if ($this->error['libraryc'] !== '') {
             $library = $this->ensureLibraryCanConvert($library, $mime ?? null, $formatconversion[$format], $gdformats ?? [], $imagickformats ?? []);
+        }
+
+        // Animated GIF and WebP
+        $animationOptions = $this->mergeAnimationOptions($this->animation, $animation ?? []);
+        $source = $this->readFrames($origin);
+
+        if ($source !== null && ($source->getNumberImages() > 1 || $animation !== null)) {
+
+            $animated = in_array($formatconversion[$format], ['gif', 'webp']);
+
+            if ($this->library !== 'gd' || ! $this->strict) {
+
+                $this->error['libraryu'] = 'Used library: Imagick';
+                return $this->convertFrames($source, $origin, $formatconversion[$format], $quality, $background, $destination, $filename, $delete, $pdfOptions, $animationOptions);
+
+            }
+
+            if ($animated || $animation !== null) {
+                $this->fail('Animations require the Imagick library!', 'Cannot convert image!', __LINE__);
+            }
+
+        }
+        else if ($animation !== null) {
+            $this->fail('This file does not accept animation options!', 'Invalid animation option.', __LINE__);
         }
 
         // PDF to PDF, or PDF pages saved separately
@@ -1682,11 +1721,6 @@ class Imgconverter {
     // Converts PDF pages into separate images, inside a zip or loose in the destination
     private function convertPdfPagesSeparately(string|array $origin, string $format, int $quality, string $background, string|array|null $destination, ?string $filename, bool $delete, array $pdfOptions): bool|array {
 
-        $toArray = is_array($destination);
-        // With an array destination and no name, uses the origin name, or "page" for blob/base64
-        $target = $toArray ? ($destination['filename'] ?? (is_string($origin) ? $origin : 'page')) : $filename;
-        $name = pathinfo($target, PATHINFO_FILENAME);
-        $directory = $toArray ? '' : dirname($target) . DIRECTORY_SEPARATOR;
         $quality = max(1, min(100, $quality));
 
         $pages = $this->renderPdfPages($origin, $background, $pdfOptions);
@@ -1697,9 +1731,6 @@ class Imgconverter {
         $document = $format === 'pdf' && $pdfOptions['output'] === 'stack' ? new Imagick() : null;
 
         foreach ($pages as $number => $page) {
-
-            // A single page is a normal image, without the page number
-            $entry = count($pages) === 1 ? "$name.$format" : "$name-$number.$format";
 
             if ($format === 'pdf') {
 
@@ -1712,7 +1743,7 @@ class Imgconverter {
                 $result = $this->encodeImageImagick($page, $format, $quality, null);
             }
 
-            if ($document === null) $contents[$entry] = $result;
+            if ($document === null) $contents[$number] = $result;
 
             $page->clear();
 
@@ -1720,24 +1751,45 @@ class Imgconverter {
 
         if ($document !== null) {
 
-            $contents = ["$name.pdf" => $document->getImagesBlob()];
+            $contents = [1 => $document->getImagesBlob()];
             $document->clear();
 
-        }        
+        }
+
+        return $this->deliverOutputs($contents, $format, $pdfOptions['output'], $origin, $destination, $filename, $delete);
+
+    }
+
+    // Saves or returns the generated files. $contents is [page or frame number => content]
+    private function deliverOutputs(array $contents, string $extension, string $mode, string|array $origin, string|array|null $destination, ?string $filename, bool $delete): bool|array {
+
+        $toArray = is_array($destination);
+        // With an array destination and no name, uses the origin name, or "page" for blob/base64
+        $target = $toArray ? ($destination['filename'] ?? (is_string($origin) ? $origin : 'page')) : $filename;
+        $name = pathinfo($target, PATHINFO_FILENAME);
+        $directory = $toArray ? '' : dirname($target) . DIRECTORY_SEPARATOR;
+
+        // A single file has no number in its name
+        $files = [];
+
+        foreach ($contents as $number => $data) {
+            $files[count($contents) === 1 ? "$name.$extension" : "$name-$number.$extension"] = $data;
+        }
 
         $outputs = [];
+        $entry = null;
         $content = null;
 
-        if (count($contents) === 1) {
+        if (count($files) === 1) {
 
-            $entry = array_key_first($contents);
-            $content = $contents[$entry];
+            $entry = array_key_first($files);
+            $content = $files[$entry];
 
         }
-        else if ($pdfOptions['output'] === 'zip') {
+        else if ($mode === 'zip') {
 
             $entry = "$name.zip";
-            $content = $this->createZip($contents);
+            $content = $this->createZip($files);
 
         }
         else if ($toArray) {
@@ -1754,7 +1806,7 @@ class Imgconverter {
         }
         else {
 
-            foreach ($content === null ? $contents : [$entry => $content] as $file => $data) {
+            foreach ($entry === null ? $files : [$entry => $content] as $file => $data) {
 
                 try {
                     $this->saveFile($directory . $file, $data);
@@ -1771,7 +1823,7 @@ class Imgconverter {
 
             }
 
-            $this->filename = ['filename' => $content === null ? array_keys($contents) : $entry, 'path' => $directory];
+            $this->filename = ['filename' => $entry ?? array_keys($files), 'path' => $directory];
 
         }
 
@@ -1788,6 +1840,146 @@ class Imgconverter {
         return $toArray ? $destination : true;
 
     }
+
+    // Merges and validates animation options. Returns the resulting array
+    private function mergeAnimationOptions(array $current, array $options): array {
+
+        foreach (array_change_key_case($options, CASE_LOWER) as $key => $value) {
+
+            $valid = match ($key) {
+                'frames' => $value === null || $value === 'all' || $this->arePageNumbers((array) $value),
+                'output' => in_array($value, [null, 'animate', 'stack', 'zip', 'files'], true),
+                'delay' => is_int($value) && $value > 0,
+                'loop' => $value === null || (is_int($value) && $value >= 0),
+                default => false,
+            };
+
+            if ( ! $valid ) {
+                $this->fail("Invalid animation option: $key", 'Invalid animation option.', __LINE__);
+            }
+
+            $current[$key] = $value;
+
+        }
+
+        return $current;
+
+    }
+
+    // Returns the full frames of a GIF or WebP, or null for other formats
+    private function readFrames(string|array $origin): ?Imagick {
+
+        if ( ! extension_loaded('imagick') ) return null;
+
+        $data = is_array($origin) ? ($origin['base64'] ?? $origin['blob']) : null;
+        $mimeType = $data === null ? mime_content_type($origin) : $this->getDataMimeType($data);
+
+        if ( ! in_array($mimeType, ['image/gif', 'image/webp']) ) return null;
+
+        $image = new Imagick();
+        $data === null ? $image->readImage($origin) : $image->readImageBlob($data);
+
+        return $image->coalesceImages();
+
+    }
+
+    // Returns [frame number => image] in the requested order
+    private function selectFrames(Imagick $source, int|string|array $frames): array {
+
+        $total = $source->getNumberImages();
+        $numbers = $frames === 'all' ? range(1, $total) : array_unique(array_map('intval', (array) $frames));
+        $selected = [];
+
+        foreach ($numbers as $number) {
+
+            if ($number > $total) {
+                $this->fail("Could not read frame $number of the image!", 'Frame not found.', __LINE__);
+            }
+
+            $source->setIteratorIndex($number - 1);
+            $selected[$number] = $source->getImage();
+
+        }
+
+        return $selected;
+
+    }
+
+    // Converts the frames of a GIF or WebP
+    private function convertFrames(Imagick $source, string|array $origin, string $format, int $quality, string $background, string|array|null $destination, ?string $filename, bool $delete, array $pdfOptions, array $options): bool|array {
+
+        $animatedFormat = in_array($format, ['gif', 'webp']);
+        $mode = $options['output'] ?? ($animatedFormat ? 'animate' : 'stack');
+        $quality = max(1, min(100, $quality));
+
+        if ($mode === 'animate' && ! $animatedFormat) {
+            $this->fail("The 'animate' output requires gif or webp!", 'Invalid output.', __LINE__);
+        }
+
+        $iterations = $source->getImageIterations();
+        $frames = $this->selectFrames($source, $options['frames'] ?? ($animatedFormat ? 'all' : 1));
+
+        if (count($frames) > 1 && $mode === 'animate') {
+
+            $animation = new Imagick();
+
+            foreach ($frames as $frame) {
+
+                $frame->setImagePage(0, 0, 0, 0);
+                $frame->setImageDispose(Imagick::DISPOSE_BACKGROUND);
+                $frame->setImageFormat($format);
+                $frame->setImageCompressionQuality($quality);
+                $frame->setImageIterations($options['loop'] ?? $iterations);
+                $animation->addImage($frame);
+
+            }
+
+            return $this->deliverOutputs([1 => $animation->getImagesBlob()], $format, $mode, $origin, $destination, $filename, $delete);
+
+        }
+
+        // Stacked non PDF output is one tall image
+        if (count($frames) > 1 && $mode === 'stack' && $format !== 'pdf') {
+
+            $strip = new Imagick();
+
+            foreach ($frames as $frame) {
+
+                $frame->setImagePage(0, 0, 0, 0);
+                $strip->addImage($frame);
+
+            }
+
+            $strip->resetIterator();
+            $stack = $strip->appendImages(true);
+            $limit = ['jpg' => 65500, 'webp' => 16383, 'gif' => 65535, 'avif' => 65535][$format] ?? null;
+
+            if ($limit !== null && $stack->getImageHeight() > $limit) {
+                $this->fail("The stacked image exceeds the $format size limit, use png or fewer frames!", 'Image too large for the format.', __LINE__);
+            }
+
+            $frames = [1 => $stack];
+
+        }
+
+        $document = $format === 'pdf' && $mode === 'stack' ? new Imagick() : null;
+        $contents = [];
+
+        foreach ($frames as $number => $frame) {
+
+            $frame->setImagePage(0, 0, 0, 0);
+            $frame->setImageFormat('png');
+            $result = $this->convertWithImagick(['blob' => $frame->getImageBlob()], $format, $quality, $background, ['data' => 'blob'], null, $pdfOptions, $document);
+
+            if ($document === null) $contents[$number] = $result;
+
+        }
+
+        if ($document !== null) $contents = [1 => $document->getImagesBlob()];
+
+        return $this->deliverOutputs($contents, $format, $mode, $origin, $destination, $filename, $delete);
+
+    }    
 
     // Builds a zip in a temporary file and returns its content
     private function createZip(array $contents): string {
@@ -1835,8 +2027,69 @@ class Imgconverter {
 
     }
 
-    // Creates one PDF with a page for each item of the list (path, blob or base64)
-    private function convertListToPdf(array $items, ?string $format, ?string $filename, string|array|null $destination, ?int $quality, ?bool $delete, ?string $background, ?array $pdf): bool|array {
+    // Joins the items of a list in one animation, every frame on a canvas of the largest size
+    private function buildListAnimation(array $items, string $format, int $quality, string $background, array $pdfOptions, array $options): Imagick {
+
+        $frames = [];
+        $width = 0;
+        $height = 0;
+
+        foreach ($items as [$item, $itemPdf, $itemFrames]) {
+
+            $source = $itemPdf === null ? $this->readFrames($item) : null;
+            $still = $source === null || $source->getNumberImages() === 1;
+
+            if ($source !== null) {
+                $images = $this->selectFrames($source, $itemFrames ?? 'all');
+            }
+            else if ($itemPdf !== null) {
+                $images = $this->renderPdfPages($item, $background, $itemPdf);
+            }
+            else {
+
+                $image = new Imagick();
+                $image->readImageBlob($this->convertWithImagick($item, 'png', 100, '', ['data' => 'blob'], null, $pdfOptions));
+                $images = [$image];
+
+            }
+
+            foreach ($images as $image) {
+
+                // Animated frames keep their own speed, still images use the delay option
+                $delay = $still ? $options['delay'] : $image->getImageDelay() * 1000 / max(1, $image->getImageTicksPerSecond());
+
+                $frames[] = [$image, $delay];
+                $width = max($width, $image->getImageWidth());
+                $height = max($height, $image->getImageHeight());
+
+            }
+
+        }
+
+        $animation = new Imagick();
+
+        foreach ($frames as [$image, $delay]) {
+
+            $canvas = new Imagick();
+            $canvas->newImage($width, $height, new ImagickPixel($background !== '' ? $background : 'transparent'));
+            $canvas->compositeImage($image, Imagick::COMPOSITE_OVER, intdiv($width - $image->getImageWidth(), 2), intdiv($height - $image->getImageHeight(), 2));
+            $canvas->setImageFormat($format);
+            $canvas->setImageCompressionQuality(max(1, min(100, $quality)));
+            $canvas->setImageTicksPerSecond(100);
+            $canvas->setImageDelay(max(1, (int) round($delay / 10)));
+            $canvas->setImageDispose(Imagick::DISPOSE_BACKGROUND);
+            $canvas->setImageIterations($options['loop'] ?? 0);
+            $animation->addImage($canvas);
+            $image->clear();
+
+        }
+
+        return $animation;
+
+    }
+
+    // Creates one PDF, GIF or WebP from a list of files (path, blob or base64)
+    private function convertListToPdf(array $items, ?string $format, ?string $filename, string|array|null $destination, ?int $quality, ?bool $delete, ?string $background, ?array $pdf, ?array $animation = null): bool|array {
 
         // Priority: argument, then configuration, then default value
         $format      ??= $this->params['format'] ?: '';
@@ -1850,8 +2103,16 @@ class Imgconverter {
 
         $this->filename = null;
 
-        if (strtolower($format) !== 'pdf') {
-            $this->fail('A list of files can only be converted to pdf!', 'Invalid format.', __LINE__);
+        $format = strtolower($format);
+
+        if ( ! in_array($format, ['pdf', 'gif', 'webp']) ) {
+            $this->fail('A list of files can only be converted to pdf, gif or webp!', 'Invalid format.', __LINE__);
+        }
+
+        $animationOptions = $this->mergeAnimationOptions($this->animation, $animation ?? []);
+
+        if ($format !== 'pdf' && ! in_array($animation['output'] ?? null, [null, 'animate'], true)) {
+            $this->fail("A list only supports the 'animate' output!", 'Invalid output.', __LINE__);
         }
 
         if ($filename !== null && strpbrk($filename, '/\\') !== false) {
@@ -1859,7 +2120,7 @@ class Imgconverter {
         }
 
         if ( ! extension_loaded('imagick') || ($this->library === 'gd' && $this->strict) ) {
-            $this->fail('A PDF can only be created with the Imagick library!', 'Cannot convert image!', __LINE__);
+            $this->fail('A list of files requires the Imagick library!', 'Cannot convert image!', __LINE__);
         }
 
         $this->brightness = max( 0, min( 255, $this->brightness ) );
@@ -1874,11 +2135,13 @@ class Imgconverter {
 
             $number = $index + 1;
             $pages = null;
+            $frames = null;
 
-            // ['path' => ..., 'pages' => ...] selects pages of a PDF
+            // ['path' => ..., 'pages' => ...] selects pages of a PDF, 'frames' selects frames
             if (is_array($item)) {
 
                 $pages = $item['pages'] ?? null;
+                $frames = $item['frames'] ?? null;
                 $item = $item['path'] ?? $item;
 
             }
@@ -1920,24 +2183,51 @@ class Imgconverter {
                 $this->fail("Item $number of the list does not accept pages!", 'Invalid PDF option.', __LINE__);
             }
 
+            if ($frames !== null) {
+
+                if ( ! in_array($mimeType, ['image/gif', 'image/webp']) ) {
+                    $this->fail("Item $number of the list does not accept frames!", 'Invalid animation option.', __LINE__);
+                }
+
+                $this->mergeAnimationOptions($this->animation, ['frames' => $frames]);
+
+            }
+
             // A PDF without pages enters complete
             $options = $isPdf ? $this->mergePdfOptions($pdfOptions, ['pages' => $pages ?? 'all']) : null;
 
-            $items[$index] = [$item, $options];
+            $items[$index] = [$item, $options, $frames];
 
         }
 
-        [$destination, $filename] = $this->resolveOutput($paths[0] ?? $items[0][0], $destination, $filename, 'pdf');
+        [$destination, $filename] = $this->resolveOutput($paths[0] ?? $items[0][0], $destination, $filename, $format);
 
         if ( ! is_array($destination) && in_array(realpath($filename), array_map('realpath', $paths), true) ) {
             $this->fail('The output would overwrite an item of the list, choose another filename!', 'Invalid output.', __LINE__);
         }
 
-        $document = new Imagick();
+        $document = $format === 'pdf' ? new Imagick() : $this->buildListAnimation($items, $format, $quality, $background, $pdfOptions, $animationOptions);
 
         try {
 
-            foreach ($items as [$item, $options]) {
+            foreach ($format === 'pdf' ? $items : [] as [$item, $options, $frames]) {
+
+                // Animations enter with the first frame unless others are selected
+                $source = $options === null ? $this->readFrames($item) : null;
+
+                if ($source !== null) {
+
+                    foreach ($this->selectFrames($source, $frames ?? 1) as $frame) {
+
+                        $frame->setImagePage(0, 0, 0, 0);
+                        $frame->setImageFormat('png');
+                        $this->convertWithImagick(['blob' => $frame->getImageBlob()], 'pdf', $quality, $background, ['data' => 'blob'], null, $pdfOptions, $document);
+
+                    }
+
+                    continue;
+
+                }
 
                 if ($options === null) {
 
