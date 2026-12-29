@@ -2409,6 +2409,11 @@ class Imgconverter {
 
         $imageBlob = $image->getImageBlob();
 
+        // Some builds list a format but cannot write it, and return nothing
+        if ((string) $imageBlob === '') {
+            $this->fail("This server could not encode the image as $format!", 'Error converting the file!', __LINE__);
+        }
+
         if ($filename === null) return $imageBlob;
 
         $this->saveFile($filename, $imageBlob);
