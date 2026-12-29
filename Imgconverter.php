@@ -604,7 +604,7 @@ class Imgconverter {
             $this->allowPostScript = $config['allowpostscript'] === true;
         }
 
-        if ( isset( $config['library'] ) ) {
+        if ( array_key_exists('library', $config) ) {
 
             if ( $config['library'] === null ) {
 
