@@ -662,7 +662,7 @@ class Imgconverter {
 
         // A list of files becomes a single PDF, GIF or WebP
         if (is_array($origin) && isset($origin[0])) {
-            return $this->convertListToPdf($origin, $format, $filename, $destination, $quality, $delete, $background, $pdf, $animation);
+            return $this->convertList($origin, $format, $filename, $destination, $quality, $delete, $background, $pdf, $animation);
         }
 
         $this->brightness = max( 0, min( 255, $this->brightness ) );
@@ -845,12 +845,6 @@ class Imgconverter {
 
         [$destination, $filename] = $this->resolveOutput($origin, $destination, $filename, $formatconversion[$format]);        
 
-        // Liberando memória.
-        unset($length);
-        unset($first);
-        unset($last);
-        unset($this->realpath);
-        
         // Check if the chosen library can convert the file. If cannot, check if can be used another library.
         if ($this->error['libraryc'] !== '') {
             $library = $this->ensureLibraryCanConvert($library, $mime ?? null, $formatconversion[$format], $gdformats ?? [], $imagickformats ?? []);
@@ -1642,42 +1636,49 @@ class Imgconverter {
         fwrite($tempfile, is_array($origin) ? ($origin['base64'] ?? $origin['blob']) : file_get_contents($origin));
         $source = 'pdf:' . stream_get_meta_data($tempfile)['uri'];
 
-        // The page count reported by ImageMagick is not reliable, so pages are read one by one
-        $all = $pdfOptions['pages'] === 'all';
-        $numbers = $all ? [] : array_values(array_unique(array_map('intval', (array) $pdfOptions['pages'])));
+        // 'all' reads the whole document at once, a list reads one page at a time
+        $numbers = $pdfOptions['pages'] === 'all' ? [null] : array_unique(array_map('intval', (array) $pdfOptions['pages']));
 
         // Pages are white unless a background is given
         $color = $background === '' ? 'white' : 'rgb(' . implode(',', $this->cssColorToRgb($background)) . ')';
 
         $pages = [];
 
-        for ($i = 0; $all || $i < count($numbers); $i++) {
+        try {
 
-            $number = $all ? $i + 1 : $numbers[$i];
+            foreach ($numbers as $number) {
 
-            $page = new Imagick();
-            $page->setResolution($pdfOptions['dpi'], $pdfOptions['dpi']);
+                $document = new Imagick();
+                $document->setResolution($pdfOptions['dpi'], $pdfOptions['dpi']);
 
-            try {
-                $page->readImage($source . '[' . ($number - 1) . ']');
+                try {
+                    $document->readImage($number === null ? $source : $source . '[' . ($number - 1) . ']');
+                }
+                catch (ImagickException $e) {
+
+                    $label = $number === null ? 'the pages' : "page $number";
+                    $this->fail("Could not read $label of the PDF!", 'Page not found.', __LINE__);
+
+                }
+
+                foreach ($document as $index => $frame) {
+
+                    $page = $frame->getImage();
+                    $page->setImageBackgroundColor($color);
+                    $page->setImageAlphaChannel(Imagick::ALPHACHANNEL_REMOVE);
+
+                    $pages[$number ?? $index + 1] = $page;
+
+                }
+
+                $document->clear();
+
             }
-            catch (ImagickException $e) {
-
-                // With 'all', the first page that cannot be read marks the end
-                if ($all && $pages !== []) break;
-
-                $this->fail("Could not read page $number of the PDF!", 'Page not found.', __LINE__);
-
-            }
-
-            $page->setImageBackgroundColor($color);
-            $page->setImageAlphaChannel(Imagick::ALPHACHANNEL_REMOVE);
-
-            $pages[$number] = $page;
 
         }
-
-        fclose($tempfile);
+        finally {
+            fclose($tempfile);
+        }
 
         return $pages;
 
@@ -1878,7 +1879,10 @@ class Imgconverter {
         $image = new Imagick();
         $data === null ? $image->readImage($origin) : $image->readImageBlob($data);
 
-        return $image->coalesceImages();
+        $frames = $image->coalesceImages();
+        $image->clear();
+
+        return $frames;
 
     }
 
@@ -1918,6 +1922,8 @@ class Imgconverter {
         $iterations = $source->getImageIterations();
         $frames = $this->selectFrames($source, $options['frames'] ?? ($animatedFormat ? 'all' : 1));
 
+        $source->clear();
+
         if (count($frames) > 1 && $mode === 'animate') {
 
             $animation = new Imagick();
@@ -1930,10 +1936,14 @@ class Imgconverter {
                 $frame->setImageCompressionQuality($quality);
                 $frame->setImageIterations($options['loop'] ?? $iterations);
                 $animation->addImage($frame);
+                $frame->clear();
 
             }
 
-            return $this->deliverOutputs([1 => $animation->getImagesBlob()], $format, $mode, $origin, $destination, $filename, $delete);
+            $content = $animation->getImagesBlob();
+            $animation->clear();
+
+            return $this->deliverOutputs([1 => $content], $format, $mode, $origin, $destination, $filename, $delete);
 
         }
 
@@ -1951,6 +1961,7 @@ class Imgconverter {
 
             $strip->resetIterator();
             $stack = $strip->appendImages(true);
+            $strip->clear();
             $limit = ['jpg' => 65500, 'webp' => 16383, 'gif' => 65535, 'avif' => 65535][$format] ?? null;
 
             if ($limit !== null && $stack->getImageHeight() > $limit) {
@@ -1972,9 +1983,16 @@ class Imgconverter {
 
             if ($document === null) $contents[$number] = $result;
 
+            $frame->clear();
+
         }
 
-        if ($document !== null) $contents = [1 => $document->getImagesBlob()];
+        if ($document !== null) {
+
+            $contents = [1 => $document->getImagesBlob()];
+            $document->clear();
+
+        }
 
         return $this->deliverOutputs($contents, $format, $mode, $origin, $destination, $filename, $delete);
 
@@ -1995,14 +2013,20 @@ class Imgconverter {
             $this->fail('Could not create the zip file!', 'Error creating the zip!', __LINE__);
         }
 
-        foreach ($contents as $name => $data) {
-            $zip->addFromString($name, $data);
+        try {
+
+            foreach ($contents as $name => $data) {
+                $zip->addFromString($name, $data);
+            }
+
+            $zip->close();
+
+            $content = file_get_contents($path);
+
         }
-
-        $zip->close();
-
-        $content = file_get_contents($path);
-        unlink($path);
+        finally {
+            if (is_file($path)) unlink($path);
+        }
 
         return $content;
 
@@ -2040,6 +2064,7 @@ class Imgconverter {
 
             if ($source !== null) {
                 $images = $this->selectFrames($source, $itemFrames ?? 'all');
+                $source->clear();                
             }
             else if ($itemPdf !== null) {
                 $images = $this->renderPdfPages($item, $background, $itemPdf);
@@ -2065,12 +2090,13 @@ class Imgconverter {
 
         }
 
+        $color = $background === '' ? 'transparent' : 'rgb(' . implode(',', $this->cssColorToRgb($background)) . ')';
         $animation = new Imagick();
 
         foreach ($frames as [$image, $delay]) {
 
             $canvas = new Imagick();
-            $canvas->newImage($width, $height, new ImagickPixel($background !== '' ? $background : 'transparent'));
+            $canvas->newImage($width, $height, new ImagickPixel($color));
             $canvas->compositeImage($image, Imagick::COMPOSITE_OVER, intdiv($width - $image->getImageWidth(), 2), intdiv($height - $image->getImageHeight(), 2));
             $canvas->setImageFormat($format);
             $canvas->setImageCompressionQuality(max(1, min(100, $quality)));
@@ -2079,6 +2105,7 @@ class Imgconverter {
             $canvas->setImageDispose(Imagick::DISPOSE_BACKGROUND);
             $canvas->setImageIterations($options['loop'] ?? 0);
             $animation->addImage($canvas);
+            $canvas->clear();
             $image->clear();
 
         }
@@ -2088,7 +2115,7 @@ class Imgconverter {
     }
 
     // Creates one PDF, GIF or WebP from a list of files (path, blob or base64)
-    private function convertListToPdf(array $items, ?string $format, ?string $filename, string|array|null $destination, ?int $quality, ?bool $delete, ?string $background, ?array $pdf, ?array $animation = null): bool|array {
+    private function convertList(array $items, ?string $format, ?string $filename, string|array|null $destination, ?int $quality, ?bool $delete, ?string $background, ?array $pdf, ?array $animation = null): bool|array {
 
         // Priority: argument, then configuration, then default value
         $format      ??= $this->params['format'] ?: '';
@@ -2110,7 +2137,7 @@ class Imgconverter {
 
         $animationOptions = $this->mergeAnimationOptions($this->animation, $animation ?? []);
 
-        if ($format !== 'pdf' && ! in_array($animation['output'] ?? null, [null, 'animate'], true)) {
+        if ($format !== 'pdf' && ! in_array(array_change_key_case($animation ?? [], CASE_LOWER)['output'] ?? null, [null, 'animate'], true)) {
             $this->fail("A list only supports the 'animate' output!", 'Invalid output.', __LINE__);
         }
 
@@ -2221,9 +2248,11 @@ class Imgconverter {
                         $frame->setImagePage(0, 0, 0, 0);
                         $frame->setImageFormat('png');
                         $this->convertWithImagick(['blob' => $frame->getImageBlob()], 'pdf', $quality, $background, ['data' => 'blob'], null, $pdfOptions, $document);
+                        $frame->clear();
 
                     }
 
+                    $source->clear();
                     continue;
 
                 }
