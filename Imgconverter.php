@@ -672,21 +672,6 @@ class Imgconverter {
         if ($format === null || $format === '') {
             throw new InvalidArgumentException("The second parameter \$format is mandatory.");
         }
-
-        if ($format === null) {
-
-            if ( empty( $this->params['format'] ) ) {
-
-                throw new InvalidArgumentException("The second parameter \$format is mandatory.");
-
-            } 
-            else {
-
-                $format = $this->params['format'];
-
-            }
-
-        }
         
         // Weak typing turns true into "1" and false into ""
         if ($destination === '1' || $destination === '') {
@@ -2857,11 +2842,11 @@ class Imgconverter {
 
         // Check if the color is RGB or RGBA
         if ( preg_match('/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(,\s*[\d\.]+)?\s*\)$/i', $color, $matches) )
-            return [(int)$matches[1], (int)$matches[2], (int)$matches[3]];
+            return [min(255, (int) $matches[1]), min(255, (int) $matches[2]), min(255, (int) $matches[3])];
 
         // Check if the color is HSL or HSLA
         if ( preg_match('/^hsla?\(\s*(\d+)\s*,\s*(\d+)%\s*,\s*(\d+)%\s*(,\s*[\d\.]+)?\s*\)$/i', $color, $matches) )
-            return $this->hslToRgb($matches[1], $matches[2], $matches[3]);
+            return $this->hslToRgb($matches[1] % 360, min(100, (int) $matches[2]), min(100, (int) $matches[3]));
 
         // If the color is not recognized, return black as default
         return [0, 0, 0];
