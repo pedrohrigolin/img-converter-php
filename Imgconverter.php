@@ -667,11 +667,10 @@ class Imgconverter {
 
         $this->brightness = max( 0, min( 255, $this->brightness ) );
         
-        // ??: Pq "1" ou ""?
-        if ($format === "1" || $format === "") {
+        $format ??= $this->params['format'];
 
-            throw new InvalidArgumentException("The second parameter \$format must be of type string or null.");
-
+        if ($format === null || $format === '') {
+            throw new InvalidArgumentException("The second parameter \$format is mandatory.");
         }
 
         if ($format === null) {
