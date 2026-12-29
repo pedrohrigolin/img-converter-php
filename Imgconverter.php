@@ -842,8 +842,8 @@ class Imgconverter {
             $library = $this->ensureLibraryCanConvert($library, $mime ?? null, $formatconversion[$format], $gdformats ?? [], $imagickformats ?? []);
         }
 
-        // PDF pages saved separately
-        if ($pdfOptions['output'] !== 'stack' && $formatconversion[$format] !== 'pdf' && $library === 'imagick' && $this->isPdf($origin)) {
+        // PDF to PDF, or PDF pages saved separately
+        if (($pdfOptions['output'] !== 'stack' || $formatconversion[$format] === 'pdf') && $library === 'imagick' && $this->isPdf($origin)) {
             return $this->convertPdfPagesSeparately($origin, $formatconversion[$format], $quality, $background, $destination, $filename, $delete, $pdfOptions);
         }
 
@@ -1693,15 +1693,36 @@ class Imgconverter {
 
         $contents = [];
 
+        // Stacked PDF output is a single document with one page per selected page
+        $document = $format === 'pdf' && $pdfOptions['output'] === 'stack' ? new Imagick() : null;
+
         foreach ($pages as $number => $page) {
 
             // A single page is a normal image, without the page number
             $entry = count($pages) === 1 ? "$name.$format" : "$name-$number.$format";
 
-            $contents[$entry] = $this->encodeImageImagick($page, $format, $quality, null);
+            if ($format === 'pdf') {
+
+                // Rendered pages go through the same composition as any other image
+                $page->setImageFormat('png');
+                $result = $this->convertWithImagick(['blob' => $page->getImageBlob()], 'pdf', $quality, $background, ['data' => 'blob'], null, $pdfOptions, $document);
+
+            }
+            else {
+                $result = $this->encodeImageImagick($page, $format, $quality, null);
+            }
+
+            if ($document === null) $contents[$entry] = $result;
             $page->clear();
 
         }
+
+        if ($document !== null) {
+
+            $contents = ["$name.pdf" => $document->getImagesBlob()];
+            $document->clear();
+
+        }        
 
         $outputs = [];
         $content = null;
