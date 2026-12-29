@@ -1713,6 +1713,7 @@ class Imgconverter {
             }
 
             if ($document === null) $contents[$entry] = $result;
+
             $page->clear();
 
         }
@@ -1872,6 +1873,15 @@ class Imgconverter {
         foreach ($items as $index => $item) {
 
             $number = $index + 1;
+            $pages = null;
+
+            // ['path' => ..., 'pages' => ...] selects pages of a PDF
+            if (is_array($item)) {
+
+                $pages = $item['pages'] ?? null;
+                $item = $item['path'] ?? $item;
+
+            }
 
             if (is_string($item)) {
 
@@ -1900,22 +1910,50 @@ class Imgconverter {
                 $this->fail("Item $number of the list must be a path, blob or base64!", 'Invalid array!', __LINE__);
             }
 
-            if ($mimeType === 'application/pdf' || ! in_array($mimeType, $mimetypes)) {
+            if ( ! in_array($mimeType, $mimetypes)) {
                 $this->fail("The format of item $number of the list is not accepted!", 'File format not accepted!', __LINE__);
             }
 
-            $items[$index] = $item;
+            $isPdf = $mimeType === 'application/pdf';
+
+            if ($pages !== null && ! $isPdf) {
+                $this->fail("Item $number of the list does not accept pages!", 'Invalid PDF option.', __LINE__);
+            }
+
+            // A PDF without pages enters complete
+            $options = $isPdf ? $this->mergePdfOptions($pdfOptions, ['pages' => $pages ?? 'all']) : null;
+
+            $items[$index] = [$item, $options];
 
         }
 
-        [$destination, $filename] = $this->resolveOutput($paths[0] ?? $items[0], $destination, $filename, 'pdf');
+        [$destination, $filename] = $this->resolveOutput($paths[0] ?? $items[0][0], $destination, $filename, 'pdf');
+
+        if ( ! is_array($destination) && in_array(realpath($filename), array_map('realpath', $paths), true) ) {
+            $this->fail('The output would overwrite an item of the list, choose another filename!', 'Invalid output.', __LINE__);
+        }
 
         $document = new Imagick();
 
         try {
 
-            foreach ($items as $item) {
-                $this->convertWithImagick($item, 'pdf', $quality, $background, ['data' => 'blob'], null, $pdfOptions, $document);
+            foreach ($items as [$item, $options]) {
+
+                if ($options === null) {
+
+                    $this->convertWithImagick($item, 'pdf', $quality, $background, ['data' => 'blob'], null, $pdfOptions, $document);
+                    continue;
+
+                }
+
+                foreach ($this->renderPdfPages($item, $background, $options) as $page) {
+
+                    $page->setImageFormat('png');
+                    $this->convertWithImagick(['blob' => $page->getImageBlob()], 'pdf', $quality, $background, ['data' => 'blob'], null, $pdfOptions, $document);
+                    $page->clear();
+
+                }
+
             }
 
             if (is_array($destination)) {
