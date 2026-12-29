@@ -661,7 +661,7 @@ class Imgconverter {
     ): bool|array {
 
         // A list of files becomes a single PDF, GIF or WebP
-        if (is_array($origin) && isset($origin[0])) {
+        if (is_array($origin) && is_int(array_key_first($origin))) {
             return $this->convertList($origin, $format, $filename, $destination, $quality, $delete, $background, $pdf, $animation);
         }
 
@@ -1218,7 +1218,7 @@ class Imgconverter {
             $destination = $this->realpath($destination);
 
             // Checking if the destination directory includes the file name.
-            if (strrpos($destination, '.' . $extension) !== false) {
+            if (str_ends_with(strtolower($destination), '.' . $extension)) {
 
                 $filename = pathinfo($destination, PATHINFO_BASENAME);
                 $destination = pathinfo($destination, PATHINFO_DIRNAME);
@@ -1409,8 +1409,6 @@ class Imgconverter {
     // Converts using Imagick. Returns the content when the destination is an array
     private function convertWithImagick(string|array $origin, string $format, int $quality, string $background, string|array|null $destination, ?string $filename, array $pdfOptions, ?Imagick $document = null): ?string {
         
-        unset($imagickformats);
-        
         $quality = max( 1, min(100, $quality) ); // Ensure quality is between 1 and 100
 
         $image = new Imagick();
@@ -1497,9 +1495,6 @@ class Imgconverter {
                     }
 
                     unset($background);
-                    unset($width);
-                    unset($height);
-
                     
                 }
                 else
@@ -2150,11 +2145,16 @@ class Imgconverter {
         }
 
         $this->brightness = max( 0, min( 255, $this->brightness ) );
+        // Records the chosen library, as convert() does
+        $this->resolveLibrary();
         $this->error['libraryu'] = 'Used library: Imagick';
 
         $pdfOptions = $this->mergePdfOptions($this->pdf, $pdf ?? []);
         $mimetypes = $this->getAcceptedMimeTypes();
         $paths = [];
+
+        // Renumbers lists with missing indexes, as left by array_filter()
+        $items = array_values($items);        
 
         // Every item is validated before anything is converted
         foreach ($items as $index => $item) {
@@ -2166,6 +2166,7 @@ class Imgconverter {
             // ['path' => ..., 'pages' => ...] selects pages of a PDF, 'frames' selects frames
             if (is_array($item)) {
 
+                $item = array_change_key_case($item, CASE_LOWER);
                 $pages = $item['pages'] ?? null;
                 $frames = $item['frames'] ?? null;
                 $item = $item['path'] ?? $item;
@@ -2454,9 +2455,6 @@ class Imgconverter {
     // Converts using GD. Returns the content when the destination is an array
     private function convertWithGd(string|array $origin, ?string $mime, string $format, int $quality, string $background, string|array|null $destination, ?string $filename): ?string {
         
-        // Limpando a memória.
-        unset($gdformats);
-
         if ($format === 'png') {
 
             // Setting the quality number for png.
