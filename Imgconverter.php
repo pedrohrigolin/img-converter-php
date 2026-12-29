@@ -369,7 +369,7 @@ class Imgconverter {
         'image/x-pict',
     
         // XBM/XPM
-        'image/x-xbitmap', 'image/x-xpixmap',
+        'image/x-xbitmap',
     
         // JPEG 2000 and variations
         'image/jp2', 'image/jpx', 'image/jpm', 'video/mj2',
@@ -379,9 +379,6 @@ class Imgconverter {
     
         // JPEG XR
         'image/vnd.ms-photo',
-    
-        // GIF87
-        'image/gif',
     
         // APNG
         'image/apng',
@@ -805,16 +802,18 @@ class Imgconverter {
             }
 
             // Adding the original file format in case of an error.
-            $this->error['mime_type'] = 'Original file format: ' . mime_content_type($origin);
+            $mimeType = mime_content_type($origin);
+
+            $this->error['mime_type'] = 'Original file format: ' . $mimeType;
 
             // Checking if the file format is accepted.
-            if ( ! in_array( mime_content_type($origin), $mimetypes ) ) {
+            if ( ! in_array( $mimeType, $mimetypes ) ) {
 
                 $this->fail('The original file format is not accepted!', 'File format not accepted!', __LINE__);
 
             }
 
-            $mime = $this->gdFormat(mime_content_type($origin));
+            $mime = $this->gdFormat($mimeType);
 
         }
 
@@ -1020,6 +1019,9 @@ class Imgconverter {
         $regex = '/^.+?:\s*\K.+?$/m';
 
         $title = preg_filter($regex, '', $this->error);
+
+        // Nothing to print without an error
+        if ($type === null && empty($msg)) return null;
 
         if ($type === null && !empty($msg)) { /* Prints the formatted error */
             $html = '<div style="border: 1px solid #990000; padding-left: 20px; margin: 0 0 10px 0;"><h2 style="display: block; font-weight: bold; unicode-bidi: isolate;">Imgconverter error handling</h2>';
@@ -1807,7 +1809,7 @@ class Imgconverter {
 
         }
 
-        if ($delete && is_string($origin) && ! in_array(realpath($origin), array_map('realpath', $outputs), true)) {
+        if ($delete && ! $toArray && is_string($origin) && ! in_array(realpath($origin), array_map('realpath', $outputs), true)) {
 
             if ( ! unlink($origin) ) {
                 $this->fail('The original file could not be deleted, please try again!', 'Original file not deleted!', __LINE__);
@@ -2110,6 +2112,8 @@ class Imgconverter {
         $this->filename = null;
 
         $format = strtolower($format);
+
+        $format = self::FORMATS[$format] ?? $format;
 
         if ( ! in_array($format, ['pdf', 'gif', 'webp']) ) {
             $this->fail('A list of files can only be converted to pdf, gif or webp!', 'Invalid format.', __LINE__);
@@ -2471,8 +2475,6 @@ class Imgconverter {
 
             $imageBlob = $this->encodeImageGd($image, 'png', $quality, $filename);
 
-            // Limpando a memória.
-            imagedestroy($image);
             unset($image);
 
         } 
@@ -2531,7 +2533,6 @@ class Imgconverter {
 
             $imageBlob = $this->encodeImageGd($image, $format, $quality, $filename);
 
-            imagedestroy($image);
             unset($image);
 
         }
