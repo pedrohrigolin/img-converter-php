@@ -1734,11 +1734,14 @@ class Imgconverter {
 
             foreach ($content === null ? $contents : [$entry => $content] as $file => $data) {
 
-                if (file_put_contents($directory . $file, $data) === false) {
+                try {
+                    $this->saveFile($directory . $file, $data);
+                }
+                catch (RuntimeException $e) {
 
                     foreach ($outputs as $created) unlink($created);
 
-                    $this->fail('An error occurred while converting the file, please try again!', 'Error converting the file!', __LINE__);
+                    throw $e;
 
                 }
 
@@ -1905,9 +1908,7 @@ class Imgconverter {
 
             }
 
-            if ( ! $document->writeImages($filename, true) || ! file_exists($filename) ) {
-                $this->fail('An error occurred while converting the file, please try again!', 'Error converting the file!', __LINE__);
-            }
+            $this->saveFile($filename, $document->getImagesBlob());
 
         }
         finally {
@@ -2032,13 +2033,6 @@ class Imgconverter {
         $image->setFormat($format);
         $image->setCompressionQuality($quality);
 
-        if ($format === 'pdf' && $filename !== null) {
-
-            $image->writeImage($filename);
-            return null;
-
-        }
-
         if ($format === 'ico') {
         
             if ($image->getImageHeight() > 256 || $image->getImageWidth() > 256) {
@@ -2069,7 +2063,7 @@ class Imgconverter {
 
         if ($filename === null) return $imageBlob;
 
-        file_put_contents($filename, $imageBlob);
+        $this->saveFile($filename, $imageBlob);
 
         return null;
 
@@ -2275,7 +2269,7 @@ class Imgconverter {
 
         return $brightness > $this->brightness ? [0, 0, 0] : [255, 255, 255];
 
-    }    
+    }
 
     // Saves the image to $filename, or returns its content when $filename is null
     private function encodeImageGd(GdImage $image, string $format, int $quality, ?string $filename): string {
@@ -2286,28 +2280,34 @@ class Imgconverter {
         switch ($format) {
 
             case 'png':
-                imagepng($image, $filename, $quality);
+                imagepng($image, null, $quality);
                 break;
 
             case 'gif':
-                imagegif($image, $filename);
+                imagegif($image, null);
                 break;
 
             case 'jpg':
-                imagejpeg($image, $filename, $quality);
+                imagejpeg($image, null, $quality);
                 break;
 
             case 'webp':
-                imagewebp($image, $filename, $quality);
+                imagewebp($image, null, $quality);
                 break;
 
             case 'avif':
-                imageavif($image, $filename, $quality, 0);
+                imageavif($image, null, $quality, 0);
                 break;
 
         }
 
-        return ob_get_clean();
+        $content = ob_get_clean();
+
+        if ($filename !== null) {
+            $this->saveFile($filename, $content);
+        }
+
+        return $content;
 
     }
 
@@ -2558,6 +2558,32 @@ class Imgconverter {
         if ($t < 2/3) return $p + ($q - $p) * (2/3 - $t) * 6;
 
         return $p;
+
+    }
+
+    // Writes to a temporary file and renames it, so an old file is never mistaken for the new one
+    private function saveFile(string $filename, string $content): void {
+
+        $temp = dirname($filename) . DIRECTORY_SEPARATOR . '.' . uniqid('imgconverter_', true) . '.tmp';
+
+        $saved = $content !== ''
+            && ( ! file_exists($filename) || is_writable($filename) )
+            && @file_put_contents($temp, $content) === strlen($content);
+
+        // Keeps the permissions of the file being replaced
+        if ($saved && is_file($filename)) {
+            @chmod($temp, fileperms($filename) & 0777);
+        }
+
+        if ( ! $saved || ! @rename($temp, $filename) ) {
+
+            if (is_file($temp)) unlink($temp);
+
+            $this->error['destination'] = 'Destination for the file after conversion: ' . $filename;
+
+            $this->fail('An error occurred while converting the file, please try again!', 'Error converting the file!', __LINE__);
+
+        }
 
     }
 
