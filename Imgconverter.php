@@ -23,14 +23,23 @@
  * SOFTWARE.
  * 
  * Imgconverter
+ *
+ * Converts images, PDF documents, and GIF/WebP animations across formats using Imagick or GD.
+ *
  * @author    Pedro Rigolin
  * @link      https://github.com/pedrohrigolin/Img-Converter-PHP
  * @version   1.0.0
  */
 class Imgconverter {
 
+    /**
+     * Conversion context and failure details populated during a run for {@see self::display_errors()}.
+     *
+     * Cleared automatically after every successful conversion and on {@see self::initialize()}.
+     *
+     * @var array{origin: string, mime_type: string, delete: string, filename: string, destination: string, format: string, quality: string, background: string, libraryc: string, libraryu: string, msg: string, etype: string, eline: string}
+     */
     private $error = [
-
         'origin' => '', 
         'mime_type' => '', 
         'delete' => '',
@@ -44,25 +53,31 @@ class Imgconverter {
         'msg' => '',
         'etype' => '',
         'eline' => ''
-
     ];
 
-    private $msg = '';
-
+    /**
+     * Default conversion parameters configured via the constructor or {@see self::initialize()}.
+     *
+     * @var array{format: string|null, destination: string|array{data?: string, filename?: string}|null, filename: string|null, quality: int|null, delete: bool|null, background: string|null}
+     */
     private $params = [
-
         'format' => null,
         'destination' => null,
         'filename' => null,
         'quality' => null,
         'delete' => null,
         'background' => null
-
     ];
 
-    // Define os parâmetros que serão usados ao criar pdf. Valor 0 em height e width significa automatico.
+    /**
+     * Default PDF rendering, page geometry, and multi-page output options.
+     *
+     * Dimensions (`width` and `height`) are in typographic points (1/72 inch); `0` defers to `size`
+     * or to the source image dimensions.
+     *
+     * @var array{width: int, height: int, resize: bool, bestfit: bool, enlarge: bool, size: string|null, orientation: 'portrait'|'landscape'|'auto'|null, dpi: int, pages: 'all'|int|string|array<int|string>, output: 'stack'|'zip'|'files'}
+     */
     private $pdf = [
-
         'width' => 0,
         'height' => 0,
         'resize' => true,
@@ -73,41 +88,89 @@ class Imgconverter {
         'dpi' => 72,
         'pages' => 1,
         'output' => 'stack'
-
     ];
 
-    // Frames of animated GIF and WebP. Null means the default of the output format
+    /**
+     * Default frame selection, timing, loop, and delivery options for GIF and WebP animations.
+     *
+     * `null` values defer to the default behavior of the chosen target format.
+     *
+     * @var array{frames: 'all'|int|string|array<int|string>|null, output: 'animate'|'stack'|'zip'|'files'|null, delay: int, loop: int|null}
+     */
     private $animation = [
-
         'frames' => null,
         'output' => null,
         'delay' => 100,
         'loop' => null
-
     ];
 
-    // Variable to store the chosen library and used library for image conversion.
+    /**
+     * Libraries configured by the caller and actually used in the last successful conversion.
+     *
+     * @var array{chosenLibrary: string, usedLibrary: string}
+     */
     private $getLibs = [
         'chosenLibrary' => '',
         'usedLibrary' => ''
     ];
 
+    /**
+     * Preferred image manipulation library (`'imagick'` or `'gd'`), or `null` for automatic detection.
+     *
+     * @var 'imagick'|'gd'|null
+     */
     private $library;
 
+    /**
+     * Whether conversion must fail instead of falling back when the chosen library cannot handle the format.
+     *
+     * @var bool
+     */
     private $strict = false;
 
+    /**
+     * Whether `image/svg+xml` inputs are accepted.
+     *
+     * Disabled by default because SVG rendering can trigger external entity or resource fetches.
+     *
+     * @var bool
+     */
     private $allowSvg = false;
+
+    /**
+     * Whether PostScript and EPS inputs are accepted.
+     *
+     * Disabled by default because PostScript delegates pass input through Ghostscript.
+     *
+     * @var bool
+     */
     private $allowPostScript = false;
 
+    /**
+     * Luminance threshold (0–255) used to select an automatic background color for transparent images.
+     *
+     * Images whose predominant opaque color has luminance above this threshold get a black background;
+     * darker images get a white background.
+     *
+     * @var float
+     */
     private $brightness = 127.5;
 
+    /**
+     * File name(s) and directory written by the last disk conversion, or `null` after in-memory output.
+     *
+     * @var array{filename: string|list<string>|null, path: string|null}|null
+     */
     private $filename = [
-
         'filename' => null,
         'path' => null
-
     ];
 
+    /**
+     * Accepted target format names and aliases (lowercase) mapped to their canonical file extension.
+     *
+     * @var array<string, string>
+     */
     private const FORMATS = [
         '3fr' => '3fr',
         'aai' => 'aai',
@@ -301,6 +364,14 @@ class Imgconverter {
         'jpf' => 'jpf',
     ];
 
+    /**
+     * Input MIME types recognized by the converter.
+     *
+     * SVG (`image/svg+xml`) and PostScript/EPS types are filtered out at runtime unless
+     * `$allowSvg` or `$allowPostScript` is enabled.
+     *
+     * @var list<string>
+     */
     private const MIME_TYPES = [
 
         // JPEG
@@ -386,6 +457,13 @@ class Imgconverter {
 
     ];
 
+    /**
+     * Output formats and aliases that preserve alpha transparency without flattening onto a background.
+     *
+     * Note that GD still flattens transparent GIFs because its GIF encoder does not preserve alpha channels.
+     *
+     * @var list<string>
+     */
     private const TRANSPARENT_FORMATS = [
 
         // PNG
@@ -429,6 +507,13 @@ class Imgconverter {
 
     ];
 
+    /**
+     * Standard paper sizes in typographic points (1/72 inch).
+     *
+     * All presets are stored in portrait orientation except `'ledger'`.
+     *
+     * @var array<string, array{width: int, height: int}>
+     */
     private const PAGE_SIZES = [
 
         // Series A
@@ -483,22 +568,18 @@ class Imgconverter {
 
     ];
 
+    /**
+     * Regular expression matching leading and trailing whitespace, Unicode separators, and control characters.
+     *
+     * @var string
+     */
     private const REGEX_SPACE_UNI = '/^[\s\p{Z}\p{Cc}\p{Cf}]+|[\s\p{Z}\p{Cc}\p{Cf}]+$/u';
 
     /**
-     * __construct. It's possible to define some vars used in the convert function by passing an array as a parameter,
-     * with the key name as the var name.
-     * Available vars: library, strict, brightness, format, destination, filename, quality, delete, background.
-     * In case of doubt, follow the link to see documentation:
-     * https://github.com/pedrohrigolin/Img-Converter-PHP
+     * Verifies that GD or Imagick is available and optionally applies initial configuration.
      *
-     * @author    Pedro Rigolin
-     * @since    v0.0.1     September, 2024
-     * @version    v1.0.0    Thursday, March 13th, 2025.
-     * @access    public
-     * @param    array|null    $config    Default: null
-     * @return    void
-     * @link https://github.com/pedrohrigolin/Img-Converter-PHP
+     * @param array{library?: 'imagick'|'gd'|null, strict?: bool, brightness?: int|float|numeric-string, allowSvg?: bool, allowPostScript?: bool, format?: string|null, destination?: string|array{data?: 'blob'|'base64'}|null, filename?: string|null, quality?: int|null, background?: string|null, delete?: bool|null, pdf?: array{size?: string|null, width?: int, height?: int, orientation?: 'portrait'|'landscape'|'auto'|null, resize?: bool, bestfit?: bool, enlarge?: bool, dpi?: int, pages?: 'all'|int|string|array<int|string>, output?: 'stack'|'zip'|'files'}, animation?: array{frames?: 'all'|int|string|array<int|string>|null, output?: 'animate'|'stack'|'zip'|'files'|null, delay?: int, loop?: int|null}}|null $config Optional configuration forwarded to {@see self::initialize()}.
+     * @throws RuntimeException If neither GD nor Imagick is loaded, or if any configuration option is invalid.
      */
     public function __construct( array|null $config = null ) {
 
@@ -521,25 +602,42 @@ class Imgconverter {
     }
 
     /**
-     * Initialize. It's possible to define some vars used in the convert function with this method.
-     * Available vars: library, strict, brightness, format, destination, filename, quality, delete, background.
-     * In case of doubt, follow the link to see documentation:
-     * https://github.com/pedrohrigolin/Img-Converter-PHP
+     * Configures default options for subsequent conversions and clears previous library and error state.
      *
-     * @author    Pedro Rigolin
-     * @since    v0.0.1     September, 2024
-     * @version    v1.0.0    Thursday, March 13th, 2025.
-     * @param    array    $config    
-     * @return    bool
-     * @link https://github.com/pedrohrigolin/Img-Converter-PHP
+     * Option keys are case-insensitive. Omitted keys keep their current values (`pdf` and `animation` are merged
+     * with existing settings). During {@see self::convert()}, explicit call arguments take priority over values
+     * configured here, which in turn take priority over built-in defaults.
+     *
+     * Accepted configuration keys:
+     * - `library` (`'imagick'|'gd'|null`): Preferred library, or `null` for auto-detection (prefers Imagick).
+     * - `strict` (`bool`): Disables fallback to the other library when `true` (default: `false`).
+     * - `brightness` (`int|float|numeric-string`): Luminance threshold `0`–`255` above which automatic backgrounds
+     *   for transparent images become black instead of white (default: `127.5`).
+     * - `allowSvg` (`bool`): Allows `image/svg+xml` inputs when `true` (default: `false`).
+     * - `allowPostScript` (`bool`): Allows PostScript/EPS inputs when `true` (default: `false`).
+     * - `format` (`string|null`): Default output format or alias from `FORMATS`.
+     * - `destination` (`string|array{data?: 'blob'|'base64'}|null`): Default output directory, file path ending with
+     *   the target extension, or in-memory return mode (`['data' => 'blob'|'base64']`).
+     * - `filename` (`string|null`): Default output file name without directory separators.
+     * - `quality` (`int|null`): Default compression quality (`1`–`100` for Imagick, `0`–`100` for GD; default: `100`).
+     * - `background` (`string|null`): Default background color (CSS color name, `#hex`, `rgb()`/`rgba()`, or `hsl()`/`hsla()`).
+     * - `delete` (`bool|null`): Deletes source file(s) after saving to a different path on disk (default: `false`).
+     * - `pdf` (`array`): Default PDF options (`size`, `width`, `height`, `orientation`, `resize`, `bestfit`,
+     *   `enlarge`, `dpi`, `pages`, `output`); see {@see self::convert()} for accepted values.
+     * - `animation` (`array`): Default animation options (`frames`, `output`, `delay`, `loop`); see
+     *   {@see self::convert()} for accepted values.
+     *
+     * @since v0.0.1
+     * @version 1.0.0
+     * @param array{library?: 'imagick'|'gd'|null, strict?: bool, brightness?: int|float|numeric-string, allowSvg?: bool, allowPostScript?: bool, format?: string|null, destination?: string|array{data?: 'blob'|'base64'}|null, filename?: string|null, quality?: int|null, background?: string|null, delete?: bool|null, pdf?: array{size?: string|null, width?: int, height?: int, orientation?: 'portrait'|'landscape'|'auto'|null, resize?: bool, bestfit?: bool, enlarge?: bool, dpi?: int, pages?: 'all'|int|string|array<int|string>, output?: 'stack'|'zip'|'files'}, animation?: array{frames?: 'all'|int|string|array<int|string>|null, output?: 'animate'|'stack'|'zip'|'files'|null, delay?: int, loop?: int|null}} $config Configuration values to apply.
+     * @return bool Always returns `true` when validation succeeds.
+     * @throws RuntimeException If `library`, `strict`, `brightness`, `pdf`, or `animation` contains an invalid value.
      */
     public function initialize( array $config ): bool {
 
-        // Resetting the chosen library and used library.
         $this->getLibs['chosenLibrary'] = '';
         $this->getLibs['usedLibrary'] = '';
 
-        // Resetting the error message.
         foreach ($this->error as $index => $key) { $this->error[$index] = ''; }
 
         $config = array_change_key_case($config, CASE_LOWER);
@@ -624,22 +722,70 @@ class Imgconverter {
     }
 
     /**
-     * Converts an image.
-     * The second parameter is mandatory unless it has been defined by the initialize function,
-     * $Imgconverter->initialize($config).
-     * In case of doubt, follow the link to see documentation:
-     * https://github.com/pedrohrigolin/Img-Converter-PHP
+     * Converts a single image, PDF, animation, or a list of inputs to the target format.
      *
-     * @author    Pedro Rigolin
-     * @param    string|array  $origin        Path or array containing the image (blob or base64).
-     * @param    null|string $format        Default: false
-     * @param    null|string  $filename        Default: false
-     * @param    null|string|array  $destination        Default: false
-     * @param    integer    $quality        Default: 100
-     * @param    boolean    $delete        Default: false
-     * @param    string     $background    Default: '' 
-     * @return    bool|string
+     * Every option follows the priority: call argument, then value set via {@see self::initialize()},
+     * then built-in default (`$quality = 100`, `$background = ''`, `$delete = false`).
+     *
+     * Supported `$origin` forms:
+     * - File path (`string`).
+     * - In-memory data: `['blob' => $binary]` or `['base64' => $encoded]`.
+     * - List of inputs (integer-indexed `array`): combined into a single `'pdf'`, `'gif'`, or `'webp'`
+     *   (requires Imagick). Each item may be a file path, `['blob' => ...]`, `['base64' => ...]`, or an
+     *   option map `['path' => $pathOrDataArray, 'pages' => ..., 'frames' => ...]` where `'pages'` selects
+     *   pages of a PDF item (default `'all'` in lists) and `'frames'` selects frames of a GIF/WebP item
+     *   (default `1` for PDF output, `'all'` for GIF/WebP output).
+     *
+     * Supported `$destination` forms:
+     * - Directory path (`string`, created if missing) or file path ending with the target extension.
+     * - `['data' => 'blob'|'base64']` to return converted content in memory instead of writing to disk.
+     * - `null`: writes to the source file's directory for file paths, or returns `['data' => 'blob'|'base64']`
+     *   matching the input encoding for in-memory inputs.
+     *
+     * Accepted `$pdf` keys (case-insensitive, Imagick):
+     * - `'size'`: `'a0'`–`'a10'`, `'b0'`–`'b10'`, `'c0'`–`'c10'`, `'letter'`, `'legal'`, `'tabloid'`,
+     *   `'ledger'`, `'executive'`, `'folio'`, `'quarto'`, or `null` (default: `null`). Setting `'size'`
+     *   without `'width'`/`'height'` resets previously configured custom dimensions to `0`.
+     * - `'width'`, `'height'`: `int >= 0` in points (1/72 inch); overrides `'size'` when `> 0` (default: `0`).
+     * - `'orientation'`: `'portrait'|'landscape'|'auto'|null` (`'auto'` matches image aspect ratio; default: `null`).
+     * - `'resize'`: `bool` to fit the image inside the page dimensions (default: `true`).
+     * - `'bestfit'`: `bool` to preserve aspect ratio when resizing (default: `true`).
+     * - `'enlarge'`: `bool` to allow upscaling images smaller than the page (default: `false`).
+     * - `'dpi'`: `int > 0` resolution in pixels per inch for rendering and PDF page sizing (default: `72`).
+     * - `'pages'`: `'all'`, positive `int`/numeric `string`, or list of 1-based page numbers (default: `1`).
+     * - `'output'`: `'stack'` (single PDF or vertical image strip), `'zip'` (ZIP archive), or `'files'`
+     *   (individual files on disk; not allowed with array `$destination`) (default: `'stack'`).
+     *
+     * Accepted `$animation` keys (case-insensitive, Imagick, GIF/WebP):
+     * - `'frames'`: `'all'`, positive `int`/numeric `string`, list of 1-based frame numbers, or `null`
+     *   (`null` defaults to `'all'` for `gif`/`webp` output and `1` otherwise; default: `null`).
+     * - `'output'`: `'animate'` (`gif`/`webp` only), `'stack'` (vertical strip or multi-page `pdf`),
+     *   `'zip'`, `'files'`, or `null` (`null` defaults to `'animate'` for `gif`/`webp` and `'stack'`
+     *   otherwise; list conversions only accept `null` or `'animate'`; default: `null`).
+     * - `'delay'`: `int > 0` frame duration in milliseconds for still items in a list animation;
+     *   animated sources keep their original frame delays (default: `100`).
+     * - `'loop'`: `int >= 0` (`0` loops indefinitely) or `null` to keep the source loop count (`0` for
+     *   list animations; default: `null`).
+     *
+     * @example
+     * $converter = new Imgconverter();
+     * $converter->convert('photo.png', 'webp', 'output', 'hero', quality: 85);
+     * $blob = $converter->convert(['path.jpg', ['path' => 'doc.pdf', 'pages' => [1, 2]]], 'pdf', ['data' => 'blob']);
+     *
+     * @author Pedro Rigolin
      * @link https://github.com/pedrohrigolin/Img-Converter-PHP
+     * @param string|array{blob?: string, base64?: string}|array<int, string|array{blob?: string, base64?: string, path?: string|array{blob?: string, base64?: string}, pages?: 'all'|int|string|array<int|string>, frames?: 'all'|int|string|array<int|string>}> $origin Source path, `['blob' => ...]` / `['base64' => ...]` payload, or list of inputs.
+     * @param string|null $format Target format or alias from `FORMATS` (mandatory unless configured via `initialize()`).
+     * @param string|array{data?: 'blob'|'base64'}|null $destination Output directory/file path, `['data' => 'blob'|'base64']`, or `null`.
+     * @param string|null $filename Output file name without directory slashes (required for disk output when `$origin` is blob/base64).
+     * @param int|null $quality Compression quality (`1`–`100` for Imagick, `0`–`100` for GD; default: `100`).
+     * @param string|null $background Background color (CSS name, `#hex`, `rgb()`/`rgba()`, or `hsl()`/`hsla()`) for transparency or PDF pages.
+     * @param array{size?: string|null, width?: int, height?: int, orientation?: 'portrait'|'landscape'|'auto'|null, resize?: bool, bestfit?: bool, enlarge?: bool, dpi?: int, pages?: 'all'|int|string|array<int|string>, output?: 'stack'|'zip'|'files'}|null $pdf PDF page and rendering options for this call.
+     * @param array{frames?: 'all'|int|string|array<int|string>|null, output?: 'animate'|'stack'|'zip'|'files'|null, delay?: int, loop?: int|null}|null $animation GIF/WebP frame and animation options for this call.
+     * @param bool|null $delete Deletes source file(s) after writing to a different path on disk (ignored for array `$destination`).
+     * @return bool|array{data: string, filename?: string} `true` when written to disk, or an array with `'data'` (and optional `'filename'`) when returning in memory.
+     * @throws InvalidArgumentException If `$format` is missing, `$destination` is `'1'`/`''`, `$filename` contains slashes, or base64 decoding fails.
+     * @throws RuntimeException If no compatible library is available, inputs/options are invalid, or reading, encoding, saving, or deleting fails.
      */
     public function convert(
         
@@ -689,15 +835,12 @@ class Imgconverter {
 
         }
         
-        // Resetting the error message.
         foreach ($this->error as $index => $key) { $this->error[$index] = ''; }
 
         $this->filename = null;
 
-        // Library detection
         $library = $this->resolveLibrary();
 
-        // PDF options of this call: argument, then configuration, then default
         $pdfOptions = $this->mergePdfOptions($this->pdf, $pdf ?? []);
 
         $format = strtolower($format);
@@ -706,24 +849,20 @@ class Imgconverter {
 
         $mimetypes = $this->getAcceptedMimeTypes();
         
-        // Getting the formats supported by the gd extension.
         if ( extension_loaded('gd') ) {
             $gdformats = $this->getGdFormats();
         }
 
-        // Getting the formats supported by Imagick, if the extension is available.
         if ( extension_loaded('imagick') ) {
             $imagickformats = Imagick::queryFormats();
         }
 
-        // Adding a message in case of an error.
         $this->error['quality'] = 'Conversion quality: ' . $quality;
 
         $this->error['delete'] = ($delete === false) ? 'Delete original file: FALSE' : 'Delete original file: TRUE';
 
         $this->error['background'] = ($background === '') ? '' : 'Background color: ' . trim($background);
 
-        // Adding the conversion format in case of an error.
         $this->error['format'] = 'Conversion format: ' . $format;
 
         if ( ! function_exists('mime_content_type') ) {
@@ -763,17 +902,14 @@ class Imgconverter {
 
                 $mimeType = $this->getDataMimeType($data);
 
-                // Checking if the file format is accepted.
                 if ( ! in_array( $mimeType, $mimetypes ) ) {
 
                     $this->fail('The original file format is not accepted!', 'File format not accepted!', __LINE__);
 
                 }
 
-                // Adding the original file format in case of an error.
                 $this->error['mime_type'] = 'Original file format: ' . $mimeType;
 
-                //Used by Gd Image.
                 $mime = $this->gdFormat($mimeType);
 
                 unset($data);
@@ -792,19 +928,16 @@ class Imgconverter {
 
             $this->error['origin'] = 'Original file: ' . $origin;
 
-            // Checking if the file exists.
             if ( ! file_exists($origin) && is_string($origin) ) {
 
                 $this->fail('The specified file does not exist!', 'File not found!', __LINE__);
 
             }
 
-            // Adding the original file format in case of an error.
             $mimeType = mime_content_type($origin);
 
             $this->error['mime_type'] = 'Original file format: ' . $mimeType;
 
-            // Checking if the file format is accepted.
             if ( ! in_array( $mimeType, $mimetypes ) ) {
 
                 $this->fail('The original file format is not accepted!', 'File format not accepted!', __LINE__);
@@ -815,10 +948,8 @@ class Imgconverter {
 
         }
 
-        // Liberando memória.
         unset($mimetypes);
         
-        // Checking if the conversion format is accepted.
         if ( ! in_array( $format, array_keys($formatconversion) ) ) {
 
             $this->fail('The specified conversion format is not accepted!', 'Conversion format not accepted!', __LINE__);
@@ -827,12 +958,12 @@ class Imgconverter {
 
         [$destination, $filename] = $this->resolveOutput($origin, $destination, $filename, $formatconversion[$format]);        
 
-        // Check if the chosen library can convert the file. If cannot, check if can be used another library.
+        // When a specific library was configured, verify format support or fall back if non-strict
         if ($this->error['libraryc'] !== '') {
             $library = $this->ensureLibraryCanConvert($library, $mime ?? null, $formatconversion[$format], $gdformats ?? [], $imagickformats ?? []);
         }
 
-        // Animated GIF and WebP
+        // Multi-frame GIF/WebP inputs (or explicit animation options) are processed frame by frame via Imagick
         $animationOptions = $this->mergeAnimationOptions($this->animation, $animation ?? []);
         $source = $this->readFrames($origin);
 
@@ -861,7 +992,6 @@ class Imgconverter {
             return $this->convertPdfPagesSeparately($origin, $formatconversion[$format], $quality, $background, $destination, $filename, $delete, $pdfOptions);
         }
 
-        // Executes the conversion to the desired format.
         if ( $library === 'imagick' && in_array( strtoupper($formatconversion[$format]), $imagickformats ) ) {
             
             $imageBlob = $this->convertWithImagick($origin, $formatconversion[$format], $quality, $background, $destination, $filename, $pdfOptions);
@@ -896,23 +1026,20 @@ class Imgconverter {
             else
                 $destination['data'] = base64_encode($imageBlob);
 
-            // Liberando memória.
             unset($imageBlob);
 
             return $destination;
 
         }
-        else if ( file_exists($filename) ) { // Checks if the conversion was successful.
+        else if ( file_exists($filename) ) {
 
-            // Deletes the original file.
             if ($delete === true && is_string($origin) && realpath($origin) !== realpath($filename)) {
 
                 unlink($origin);
 
-                // Checks if the original file was deleted.
                 if (file_exists($origin)) {
 
-                    // If it still exists, deletes the converted file and returns an error.
+                    // Roll back the converted file if the original could not be removed
                     unlink($filename);
 
                     $this->error['destination'] = 'Destination for the file after conversion: ' . $filename;
@@ -939,22 +1066,18 @@ class Imgconverter {
     }
 
     /**
-     * Returns the available formats and libraries.
+     * Lists the formats supported by the loaded GD and Imagick extensions.
      *
-     * @author	Pedro Rigolin
-     * @since	v0.0.1
-     * @version	v1.0.0	Friday, March 14th, 2025.
-     * @access	public
-     * @return	array
+     * Imagick formats are intersected with `FORMATS` regardless of `$allowSvg` and `$allowPostScript`.
+     *
+     * @return array{gd?: array{read: array<int, string>, write: array<int, string>}, imagick?: array<int, string>} Supported formats grouped by library.
      */
     public function availableFormats() : array{
 
-        // Getting the formats supported by the gd extension.
         if (extension_loaded('gd')) {
             $gdformats = $this->getGdFormats();
         }
 
-        // Getting the formats supported by Imagick, if the extension is available.
         if (extension_loaded('imagick')) {
             $imagickformats = array_intersect(array_map('strtolower', Imagick::queryFormats()), self::FORMATS);
         }
@@ -975,34 +1098,37 @@ class Imgconverter {
     }
 
     /**
-     * Return a array contain the chosen library and used library on convert image.
+     * Returns the configured library and the library actually used in the last successful conversion.
      *
-     * @author	Pedro Rigolin
-     * @since	v0.0.1
-     * @version	v1.0.0	Friday, March 14th, 2025.
-     * @access	public
-     * @return	array
+     * `chosenLibrary` is an empty string when automatic library detection was used.
+     *
+     * @return array{chosenLibrary: string, usedLibrary: string} Chosen and used library names (capitalized).
      */
     public function getLibraries() : array{
         return $this->getLibs;
     }
 
+    /**
+     * Returns the output file name(s) and destination path from the last disk conversion.
+     *
+     * `filename` is a list of strings when multiple loose files were written (`output => 'files'`),
+     * or `null` when the last conversion returned in-memory data or has not completed yet.
+     *
+     * @return array{filename: string|list<string>|null, path: string|null}|null Output file metadata or `null`.
+     */
     public function getFilename() : ?array {
         return $this->filename;
     }
 
     /**
-     * Prints the error message or return json contain the errors.
-     * In case of doubt, follow the link to see documentation:
-     * https://github.com/pedrohrigolin/Img-Converter-PHP
+     * Prints an HTML report of the last conversion error, or returns it as a JSON string.
      *
-     * @author	Pedro Rigolin
-     * @since	v0.0.1
-     * @version	v1.0.0	Friday, March 14th, 2025.
-     * @access	public
-     * @param	string	$type	Default: null
-     * @return	void
-     * @link https://github.com/pedrohrigolin/Img-Converter-PHP
+     * Successful conversions clear the error buffer; when no error is recorded and `$type` is `null`,
+     * nothing is printed and `null` is returned.
+     *
+     * @param string|null $type `'json'` (case-insensitive) to return a JSON string, or `null` to echo HTML.
+     * @return string|false|null JSON string when `$type` is `'json'`, or `null` when printing HTML.
+     * @throws InvalidArgumentException If `$type` is neither `null` nor `'json'`.
      */
     public function display_errors(null|string $type = null) {
         
@@ -1021,7 +1147,7 @@ class Imgconverter {
         // Nothing to print without an error
         if ($type === null && empty($msg)) return null;
 
-        if ($type === null && !empty($msg)) { /* Prints the formatted error */
+        if ($type === null && !empty($msg)) {
             $html = '<div style="border: 1px solid #990000; padding-left: 20px; margin: 0 0 10px 0;"><h2 style="display: block; font-weight: bold; unicode-bidi: isolate;">Imgconverter error handling</h2>';
 
             foreach ($msg as $key => $value) {
@@ -1031,7 +1157,7 @@ class Imgconverter {
             $html = $html . '</div>';
 
             echo $html;
-        } else { /* Returns a JSON */
+        } else {
             $json = [];
 
             foreach ($msg as $key => $value) {
@@ -1042,14 +1168,30 @@ class Imgconverter {
         }
     }
 
-    // Converts using Imagick. Returns the content when the destination is an array
+    /**
+     * Converts a single input using Imagick, either returning/saving the result or appending a page to `$document`.
+     *
+     * Transparent images targeting opaque formats (and all PDF outputs) are composited onto a solid background,
+     * defaulting to white for fixed-size PDF pages or a contrast-based automatic color otherwise.
+     *
+     * @param string|array{blob?: string, base64?: string} $origin Source file path or decoded in-memory payload.
+     * @param string $format Canonical target format extension.
+     * @param int $quality Compression quality (clamped to `1`–`100`).
+     * @param string $background Background color specification, or `''` for automatic selection.
+     * @param string|array{data?: string, filename?: string}|null $destination Resolved destination path or in-memory array.
+     * @param string|null $filename Resolved target file path on disk, or `null` for in-memory output.
+     * @param array{width: int, height: int, resize: bool, bestfit: bool, enlarge: bool, size: string|null, orientation: 'portrait'|'landscape'|'auto'|null, dpi: int, pages: 'all'|int|string|array<int|string>, output: 'stack'|'zip'|'files'} $pdfOptions Effective PDF options for this conversion.
+     * @param Imagick|null $document Multi-page PDF collector when assembling a document page by page.
+     * @return string|null Encoded binary data when `$destination` is an array and `$document` is `null`; `null` otherwise.
+     * @throws ImagickException|ImagickPixelException|RuntimeException If reading, compositing, encoding, or saving fails.
+     */
     private function convertWithImagick(string|array $origin, string $format, int $quality, string $background, string|array|null $destination, ?string $filename, array $pdfOptions, ?Imagick $document = null): ?string {
         
-        $quality = max( 1, min(100, $quality) ); // Ensure quality is between 1 and 100
+        $quality = max( 1, min(100, $quality) );
 
         $image = new Imagick();
 
-        // Resolution used to render vector input, such as PDF
+        // Vector formats like SVG/PS must know the target DPI before the image is read
         if ($pdfOptions['dpi'] !== 72) {
             $image->setResolution($pdfOptions['dpi'], $pdfOptions['dpi']);
         }        
@@ -1116,10 +1258,8 @@ class Imgconverter {
 
                     $newImage = $this->composeImagick($image, $format, $background, $pdfOptions);
 
-                    // Replaces the original image with the new image
                     $image = $newImage;
 
-                    // Liberando memória.
                     if(isset($imPixel)){
 
                         $imPixel->clear();
@@ -1140,7 +1280,7 @@ class Imgconverter {
             else
                 $this->error['background'] = '';
 
-            // When building a list, the page is added to the document instead of being saved
+            // When building a multi-page PDF, append the page to the collector instead of encoding standalone output
             if ($document !== null) {
 
                 $image->setImageFormat('pdf');
@@ -1175,13 +1315,21 @@ class Imgconverter {
 
     }
 
-    // Places the image, centred, over a canvas filled with the background colour
+    /**
+     * Centers `$image` over a solid-color canvas, applying PDF page sizing and physical DPI when targeting `'pdf'`.
+     *
+     * @param Imagick $image Source image (resized in place when PDF resizing is active).
+     * @param string $format Canonical target format extension.
+     * @param ImagickPixel|string $background Fill color for the underlying canvas.
+     * @param array{width: int, height: int, resize: bool, bestfit: bool, enlarge: bool, size: string|null, orientation: 'portrait'|'landscape'|'auto'|null, dpi: int, pages: 'all'|int|string|array<int|string>, output: 'stack'|'zip'|'files'} $pdfOptions Effective PDF layout options.
+     * @return Imagick Newly allocated canvas with `$image` composited at its center.
+     * @throws ImagickException If resizing, canvas creation, or compositing fails.
+     */
     private function composeImagick(Imagick $image, string $format, ImagickPixel|string $background, array $pdfOptions): Imagick {
 
         $width = $image->getImageWidth();
         $height = $image->getImageHeight();
 
-        // The pdf options define the page size
         if ($format === 'pdf') {
 
             [$pageWidth, $pageHeight] = $this->getPdfPageSize($pdfOptions, $width, $height);
@@ -1209,7 +1357,7 @@ class Imgconverter {
         $canvas->newImage($width, $height, $background);
         $canvas->setImageFormat($image->getImageFormat());
 
-        // The resolution gives the PDF page its physical size
+        // Embedding DPI converts pixel dimensions back into physical PDF page points
         if ($format === 'pdf') {
             $canvas->setImageUnits(Imagick::RESOLUTION_PIXELSPERINCH);
             $canvas->setImageResolution($pdfOptions['dpi'], $pdfOptions['dpi']);
@@ -1224,10 +1372,16 @@ class Imgconverter {
 
     }
 
-    // Returns black for light images and white for dark ones, as [r, g, b]
+    /**
+     * Picks a high-contrast RGB background (black or white) based on the predominant visible color of `$image`.
+     *
+     * @param Imagick $image Image with an alpha channel to sample.
+     * @return array{0: int, 1: int, 2: int} `[0, 0, 0]` when predominant luminance exceeds `$this->brightness`, or `[255, 255, 255]`.
+     * @throws ImagickException|ImagickPixelException If downscaling or pixel inspection fails.
+     */
     private function getAutoBackgroundImagick(Imagick $image): array {
 
-        // Downscales a copy of the image to count fewer pixels
+        // Downscale a clone to at most 100x100 so dominant-color frequency counting stays fast
         $resized = clone $image;
         $resized->adaptiveResizeImage(100, 100, true);
 
@@ -1242,7 +1396,7 @@ class Imgconverter {
 
                 $color = $resized->getImagePixelColor($x, $y)->getColor();
 
-                // Ignores fully transparent pixels
+                // Ignore fully transparent pixels so empty background areas do not skew the dominant color
                 if ($color['a'] === 0) continue;
 
                 $hex = sprintf("%02x%02x%02x", $color['r'], $color['g'], $color['b']);
@@ -1257,37 +1411,50 @@ class Imgconverter {
 
         arsort($colorCount);
 
-        // Uses white as the predominant color if there are no visible pixels
+        // Default to white when the image contains no visible pixels, resulting in a black background
         $hex = (string) (array_key_first($colorCount) ?? 'ffffff');
 
         [$r, $g, $b] = array_map('hexdec', str_split($hex, 2));
 
+        // Perceived ITU-R BT.601 luminance contrasts bright foregrounds against black and dark ones against white
         $brightness = 0.299 * $r + 0.587 * $g + 0.114 * $b;
 
         return $brightness > $this->brightness ? [0, 0, 0] : [255, 255, 255];
 
     }
 
-    // Converts using GD. Returns the content when the destination is an array
+    /**
+     * Converts a single raster image using GD, writing to disk when `$destination` is a path and returning the encoded bytes.
+     *
+     * @param string|array{blob?: string, base64?: string} $origin Source file path or decoded in-memory payload.
+     * @param string|null $mime Canonical GD input format (`'png'`, `'jpg'`, `'webp'`, `'avif'`, or `'gif'`).
+     * @param string $format Canonical GD output format.
+     * @param int $quality Compression quality (`0`–`100`, mapped to `0`–`9` zlib levels for PNG).
+     * @param string $background Background color specification, or `''` for automatic contrast selection.
+     * @param string|array{data?: string, filename?: string}|null $destination Resolved destination path or in-memory array.
+     * @param string|null $filename Resolved target file path on disk, or `null` for in-memory output.
+     * @return string|null Encoded binary image content.
+     * @throws RuntimeException If GD cannot decode the input or writing the output file fails.
+     */
     private function convertWithGd(string|array $origin, ?string $mime, string $format, int $quality, string $background, string|array|null $destination, ?string $filename): ?string {
         
         if ($format === 'png') {
 
-            // Setting the quality number for png.
+            // GD PNG compression uses 0 (no compression) to 9 (maximum), inverted from 0-100 quality
             if ( ! extension_loaded('zlib') ) {
 
-                $quality = max(0, min(100, $quality)); // Ensure quality is between 0 and 100
+                $quality = max(0, min(100, $quality));
 
-                $quality = ($quality === 0) ? 9 : round(9 - round($quality / 10));
+                $quality = ($quality === 0) ? 9 : (int) round(9 - round($quality / 10));
 
             }
             else {
 
-                $quality = max(0, min(100, $quality)); // Ensure quality is between 0 and 100
+                $quality = max(0, min(100, $quality));
 
-                $quality = ($quality === 0) ? 9 : round(9 - (round($quality / 10) - 1));
+                $quality = ($quality === 0) ? 9 : (int) round(9 - (round($quality / 10) - 1));
 
-                $quality = max(0, min(9, $quality)); // Ensure quality is between 0 and 9
+                $quality = max(0, min(9, $quality));
 
             }
 
@@ -1307,14 +1474,13 @@ class Imgconverter {
         } 
         else {
 
-            $quality = max(0, min(100, $quality)); // Ensure quality is between 0 and 100
+            $quality = max(0, min(100, $quality));
 
             $image = $this->loadImageGd($origin, $mime);
 
             imagepalettetotruecolor($image);
 
-            // Getting the predominant color in the image to define the background color.
-            // Although gif accepts transparency, it does not work with gd image, so transparency is removed.
+            // GD's GIF encoder drops alpha transparency, so transparent GIFs are flattened like opaque formats
             if ( $this->hasTransparencyTrueColor($image) ) {
 
                 if ($format === 'gif' || !in_array($format, self::TRANSPARENT_FORMATS)) {
@@ -1329,7 +1495,6 @@ class Imgconverter {
                     $newImage = imagecreatetruecolor($width, $height);
                     imagefill($newImage, 0, 0, imagecolorallocate($newImage, $fill[0], $fill[1], $fill[2]));
 
-                    // Copies the image to the new image, preserving transparency
                     imagecopy($newImage, $image, 0, 0, 0, 0, $width, $height);
 
                     $image = $newImage;
@@ -1368,13 +1533,18 @@ class Imgconverter {
 
     }
 
-    // Returns black for light images and white for dark ones, as [r, g, b]
+    /**
+     * Picks a high-contrast RGB background (black or white) from the predominant visible color of a GD image.
+     *
+     * @param GdImage $image True-color GD image with alpha transparency.
+     * @return array{0: int, 1: int, 2: int} `[0, 0, 0]` when predominant luminance exceeds `$this->brightness`, or `[255, 255, 255]`.
+     */
     private function getAutoBackgroundGd(GdImage $image): array {
 
         $width = imagesx($image);
         $height = imagesy($image);
 
-        // Downscales the image to count fewer pixels
+        // Downscale to at most 100px per side with alpha blending disabled so raw pixel alpha values are preserved
         $ratio = min(100 / $width, 100 / $height);
         $newWidth = max(1, (int) ($width * $ratio));
         $newHeight = max(1, (int) ($height * $ratio));
@@ -1391,7 +1561,7 @@ class Imgconverter {
 
                 $color = imagecolorsforindex($resized, imagecolorat($resized, $x, $y));
 
-                // Ignores fully transparent pixels
+                // GD uses 7-bit alpha where 127 represents full transparency
                 if ($color['alpha'] === 127) continue;
 
                 $hex = sprintf("%02x%02x%02x", $color['red'], $color['green'], $color['blue']);
@@ -1404,17 +1574,24 @@ class Imgconverter {
 
         arsort($colorCount);
 
-        // Uses white as the predominant color if there are no visible pixels
+        // Default to white when the image contains no visible pixels, resulting in a black background
         $hex = (string) (array_key_first($colorCount) ?? 'ffffff');
 
         [$r, $g, $b] = array_map('hexdec', str_split($hex, 2));
 
+        // Perceived ITU-R BT.601 luminance contrasts bright foregrounds against black and dark ones against white
         $brightness = 0.299 * $r + 0.587 * $g + 0.114 * $b;
 
         return $brightness > $this->brightness ? [0, 0, 0] : [255, 255, 255];
 
     }
 
+    /**
+     * Checks whether a true-color GD image contains at least one non-opaque pixel.
+     *
+     * @param GdImage $image True-color GD image to inspect.
+     * @return bool `true` as soon as a pixel with non-zero GD alpha (1–127) is found, `false` otherwise.
+     */
     private function hasTransparencyTrueColor($image) {
 
         $width = imagesx($image);
@@ -1424,7 +1601,7 @@ class Imgconverter {
 
             for ($x = 0; $x < $width; $x++) {
 
-                // Stops at the first pixel that is not fully opaque
+                // GD packs 7-bit alpha (0 opaque, 127 transparent) into bits 24-30 of a true-color pixel
                 if ((imagecolorat($image, $x, $y) >> 24) & 0x7F) return true;
 
             }
@@ -1435,7 +1612,25 @@ class Imgconverter {
 
     }
 
-    // Creates one PDF, GIF or WebP from a list of files (path, blob or base64)
+    /**
+     * Combines an integer-indexed list of inputs into a single multi-page PDF or an animated GIF/WebP.
+     *
+     * Every item is validated up front before writing anything. Disk output refuses to overwrite any input path
+     * in the list, and `$delete` only runs when saving to disk (`$destination` is not an array).
+     *
+     * @param array<int, string|array{blob?: string, base64?: string, path?: string|array{blob?: string, base64?: string}, pages?: 'all'|int|string|array<int|string>, frames?: 'all'|int|string|array<int|string>}> $items List of file paths, in-memory payloads, or item option maps.
+     * @param string|null $format Target format (`'pdf'`, `'gif'`, `'webp'`, or an alias resolving to one of them).
+     * @param string|array{data?: 'blob'|'base64'}|null $destination Target directory/file path, in-memory return mode, or `null`.
+     * @param string|null $filename Output file name without directory separators.
+     * @param int|null $quality Compression quality (`1`–`100`; default: `100`).
+     * @param string|null $background Background color specification, or `''`/`null`.
+     * @param array{size?: string|null, width?: int, height?: int, orientation?: 'portrait'|'landscape'|'auto'|null, resize?: bool, bestfit?: bool, enlarge?: bool, dpi?: int, pages?: 'all'|int|string|array<int|string>, output?: 'stack'|'zip'|'files'}|null $pdf PDF options for this call.
+     * @param array{frames?: 'all'|int|string|array<int|string>|null, output?: 'animate'|null, delay?: int, loop?: int|null}|null $animation Animation options for this call (`output`, if passed here, must be `null` or `'animate'`).
+     * @param bool|null $delete Whether to remove source files on disk after saving.
+     * @return bool|array{data: string, filename?: string} `true` when written to disk, or the output array in memory.
+     * @throws InvalidArgumentException If `$filename` contains directory slashes.
+     * @throws RuntimeException|ImagickException|ImagickPixelException If Imagick is unavailable/disallowed, any item or option is invalid, or conversion fails.
+     */
     private function convertList(array $items, ?string $format, string|array|null $destination, ?string $filename, ?int $quality, ?string $background, ?array $pdf, ?array $animation, ?bool $delete): bool|array {
 
         // Priority: argument, then configuration, then default value
@@ -1621,7 +1816,7 @@ class Imgconverter {
             $document->clear();
         }
 
-        // Deletes the original files, except the one replaced by the PDF
+        // Deletes the original files, except any matching the output path
         if ($delete) {
 
             foreach (array_unique($paths) as $path) {
@@ -1640,7 +1835,22 @@ class Imgconverter {
 
     }
 
-    // Joins the items of a list in one animation, every frame on a canvas of the largest size
+    /**
+     * Assembles validated list items into a single GIF or WebP animation centered on a uniform canvas.
+     *
+     * The canvas matches the widest and tallest frame across all items. Still inputs (including single-frame
+     * GIF/WebP files and rendered PDF pages) use `$options['delay']`, whereas multi-frame animations preserve
+     * each frame's original display duration.
+     *
+     * @param list<array{0: string|array{blob?: string, base64?: string}, 1: array{width: int, height: int, resize: bool, bestfit: bool, enlarge: bool, size: string|null, orientation: 'portrait'|'landscape'|'auto'|null, dpi: int, pages: 'all'|int|string|array<int|string>, output: 'stack'|'zip'|'files'}|null, 2: 'all'|int|string|array<int|string>|null}> $items Normalized `[source, pdfOptions, frames]` tuples.
+     * @param string $format Target animation format (`'gif'` or `'webp'`).
+     * @param int $quality Compression quality (`1`–`100`).
+     * @param string $background Canvas background color, or `''` for transparent padding.
+     * @param array{width: int, height: int, resize: bool, bestfit: bool, enlarge: bool, size: string|null, orientation: 'portrait'|'landscape'|'auto'|null, dpi: int, pages: 'all'|int|string|array<int|string>, output: 'stack'|'zip'|'files'} $pdfOptions Effective PDF rendering options.
+     * @param array{frames: 'all'|int|string|array<int|string>|null, output: 'animate'|'stack'|'zip'|'files'|null, delay: int, loop: int|null} $options Effective animation options.
+     * @return Imagick Multi-frame Imagick sequence ready for `getImagesBlob()`.
+     * @throws ImagickException|ImagickPixelException|RuntimeException If rendering or frame composition fails.
+     */
     private function buildListAnimation(array $items, string $format, int $quality, string $background, array $pdfOptions, array $options): Imagick {
 
         $frames = [];
@@ -1669,7 +1879,7 @@ class Imgconverter {
 
             foreach ($images as $image) {
 
-                // Animated frames keep their own speed, still images use the delay option
+                // Convert native frame delay (ticks / ticksPerSecond) to milliseconds; still inputs use $options['delay']
                 $delay = $still ? $options['delay'] : $image->getImageDelay() * 1000 / max(1, $image->getImageTicksPerSecond());
 
                 $frames[] = [$image, $delay];
@@ -1690,6 +1900,7 @@ class Imgconverter {
             $canvas->compositeImage($image, Imagick::COMPOSITE_OVER, intdiv($width - $image->getImageWidth(), 2), intdiv($height - $image->getImageHeight(), 2));
             $canvas->setImageFormat($format);
             $canvas->setImageCompressionQuality(max(1, min(100, $quality)));
+            // GIF/WebP delays in Imagick are expressed in centiseconds when ticks-per-second is 100
             $canvas->setImageTicksPerSecond(100);
             $canvas->setImageDelay(max(1, (int) round($delay / 10)));
             $canvas->setImageDispose(Imagick::DISPOSE_BACKGROUND);
@@ -1704,6 +1915,12 @@ class Imgconverter {
 
     }
 
+    /**
+     * Reports whether `$origin` has the `application/pdf` MIME type.
+     *
+     * @param string|array{blob?: string, base64?: string} $origin File path or decoded in-memory payload.
+     * @return bool `true` when the detected MIME type is `application/pdf`.
+     */
     private function isPdf(string|array $origin): bool {
 
         $mimeType = is_array($origin) ? $this->getDataMimeType($origin['base64'] ?? $origin['blob']) : mime_content_type($origin);
@@ -1712,18 +1929,27 @@ class Imgconverter {
 
     }
 
-    // Renders the selected pages of a PDF. Returns [page number => image]
+    /**
+     * Rasterizes the requested pages of a PDF at `$pdfOptions['dpi']` and flattens their alpha channel.
+     *
+     * @param string|array{blob?: string, base64?: string} $origin PDF file path or decoded in-memory payload.
+     * @param string $background Background color for transparent PDF areas, or `''` for white.
+     * @param array{width: int, height: int, resize: bool, bestfit: bool, enlarge: bool, size: string|null, orientation: 'portrait'|'landscape'|'auto'|null, dpi: int, pages: 'all'|int|string|array<int|string>, output: 'stack'|'zip'|'files'} $pdfOptions Effective PDF options (`dpi` and `pages`).
+     * @return array<int, Imagick> Rasterized pages keyed by 1-based page number.
+     * @throws RuntimeException If any requested page cannot be read.
+     * @throws ImagickException If Imagick fails while configuring or extracting a rendered page.
+     */
     private function renderPdfPages(string|array $origin, string $background, array $pdfOptions): array {
 
-        // A temporary copy handles blob input and avoids special characters in the path
+        // Copy to a temporary file so Ghostscript can read blob inputs and paths with brackets or spaces safely
         $tempfile = tmpfile();
         fwrite($tempfile, is_array($origin) ? ($origin['base64'] ?? $origin['blob']) : file_get_contents($origin));
         $source = 'pdf:' . stream_get_meta_data($tempfile)['uri'];
 
-        // 'all' reads the whole document at once, a list reads one page at a time
+        // 'all' rasterizes the entire document in one pass; explicit page numbers use 0-based [N] selectors
         $numbers = $pdfOptions['pages'] === 'all' ? [null] : array_unique(array_map('intval', (array) $pdfOptions['pages']));
 
-        // Pages are white unless a background is given
+        // PDF pages have transparent backgrounds by default, so flatten onto white unless a background was specified
         $color = $background === '' ? 'white' : 'rgb(' . implode(',', $this->cssColorToRgb($background)) . ')';
 
         $pages = [];
@@ -1768,7 +1994,17 @@ class Imgconverter {
 
     }
 
-    // Returns the selected page of a PDF, or all of them stacked vertically
+    /**
+     * Renders one or more PDF pages into a single `Imagick` image, stacking multiple pages vertically.
+     *
+     * @param string|array{blob?: string, base64?: string} $origin PDF file path or decoded in-memory payload.
+     * @param string $format Canonical non-PDF output format used to check maximum pixel dimensions.
+     * @param string $background Page background color, or `''` for white.
+     * @param array{width: int, height: int, resize: bool, bestfit: bool, enlarge: bool, size: string|null, orientation: 'portrait'|'landscape'|'auto'|null, dpi: int, pages: 'all'|int|string|array<int|string>, output: 'stack'|'zip'|'files'} $pdfOptions Effective PDF options.
+     * @return Imagick Single page image or vertically stacked composite of all selected pages.
+     * @throws RuntimeException If reading fails or the stacked dimensions exceed the target format limit.
+     * @throws ImagickException If creating or compositing the stacked canvas fails.
+     */
     private function readPdfPages(string|array $origin, string $format, string $background, array $pdfOptions): Imagick {
 
         $pages = $this->renderPdfPages($origin, $background, $pdfOptions);
@@ -1778,6 +2014,7 @@ class Imgconverter {
         $width = max(array_map(fn($page) => $page->getImageWidth(), $pages));
         $height = array_sum(array_map(fn($page) => $page->getImageHeight(), $pages));
 
+        // Guard against encoder pixel-dimension limits before allocating a tall vertical page strip
         $limit = ['jpg' => 65500, 'webp' => 16383, 'gif' => 65535, 'avif' => 65535][$format] ?? null;
 
         if ($limit !== null && max($width, $height) > $limit) {
@@ -1802,7 +2039,20 @@ class Imgconverter {
 
     }
 
-    // Converts PDF pages into separate images, inside a zip or loose in the destination
+    /**
+     * Converts selected pages of a PDF into a new PDF, a ZIP archive, or separate files on disk.
+     *
+     * @param string|array{blob?: string, base64?: string} $origin PDF file path or decoded in-memory payload.
+     * @param string $format Canonical target format extension.
+     * @param int $quality Compression quality (`1`–`100`).
+     * @param string $background Page background color, or `''` for white.
+     * @param string|array{data?: string, filename?: string}|null $destination Resolved destination path or in-memory array.
+     * @param string|null $filename Resolved target file path on disk, or `null` for in-memory output.
+     * @param bool $delete Whether to delete the source PDF after writing to disk.
+     * @param array{width: int, height: int, resize: bool, bestfit: bool, enlarge: bool, size: string|null, orientation: 'portrait'|'landscape'|'auto'|null, dpi: int, pages: 'all'|int|string|array<int|string>, output: 'stack'|'zip'|'files'} $pdfOptions Effective PDF options.
+     * @return bool|array{data: string, filename?: string} `true` when written to disk, or the output array in memory.
+     * @throws RuntimeException|ImagickException|ImagickPixelException If rendering, encoding, archiving, or saving fails.
+     */
     private function convertPdfPagesSeparately(string|array $origin, string $format, int $quality, string $background, string|array|null $destination, ?string $filename, bool $delete, array $pdfOptions): bool|array {
 
         $quality = max(1, min(100, $quality));
@@ -1811,7 +2061,7 @@ class Imgconverter {
 
         $contents = [];
 
-        // Stacked PDF output is a single document with one page per selected page
+        // Stacked PDF output collects every rendered page into a single multi-page PDF document
         $document = $format === 'pdf' && $pdfOptions['output'] === 'stack' ? new Imagick() : null;
 
         foreach ($pages as $number => $page) {
@@ -1844,7 +2094,16 @@ class Imgconverter {
 
     }
 
-    // Page size in pixels, from points and dpi. Returns [0, 0] when no page is defined
+    /**
+     * Computes PDF page dimensions in pixels from point measurements (`size` or `width`/`height`), orientation, and DPI.
+     *
+     * Returns `[0, 0]` when neither a paper preset nor custom dimensions are configured.
+     *
+     * @param array{width: int, height: int, resize: bool, bestfit: bool, enlarge: bool, size: string|null, orientation: 'portrait'|'landscape'|'auto'|null, dpi: int, pages: 'all'|int|string|array<int|string>, output: 'stack'|'zip'|'files'} $pdfOptions Effective PDF layout options.
+     * @param int $imageWidth Source image width in pixels (used for `'auto'` orientation).
+     * @param int $imageHeight Source image height in pixels (used for `'auto'` orientation).
+     * @return array{0: int, 1: int} Page `[width, height]` in pixels at `$pdfOptions['dpi']`.
+     */
     private function getPdfPageSize(array $pdfOptions, int $imageWidth, int $imageHeight): array {
 
         $size = $pdfOptions['size'] === null ? ['width' => 0, 'height' => 0] : self::PAGE_SIZES[strtolower($pdfOptions['size'])];
@@ -1873,7 +2132,15 @@ class Imgconverter {
 
     }
 
-    // Returns the full frames of a GIF or WebP, or null for other formats
+    /**
+     * Reads a GIF or WebP input via Imagick and reconstructs its full frames, or returns `null` for other formats.
+     *
+     * Also returns `null` when the `imagick` extension is not loaded.
+     *
+     * @param string|array{blob?: string, base64?: string} $origin Source file path or decoded in-memory payload.
+     * @return Imagick|null Coalesced multi-frame `Imagick` instance, or `null` if unsupported.
+     * @throws ImagickException If Imagick fails to decode the GIF or WebP stream.
+     */
     private function readFrames(string|array $origin): ?Imagick {
 
         if ( ! extension_loaded('imagick') ) return null;
@@ -1886,6 +2153,7 @@ class Imgconverter {
         $image = new Imagick();
         $data === null ? $image->readImage($origin) : $image->readImageBlob($data);
 
+        // Coalesce merges delta/offset sub-frames against prior frames so each frame is standalone
         $frames = $image->coalesceImages();
         $image->clear();
 
@@ -1893,7 +2161,15 @@ class Imgconverter {
 
     }
 
-    // Returns [frame number => image] in the requested order
+    /**
+     * Extracts 1-based frames from a coalesced animation in the requested order, deduplicating repeated indices.
+     *
+     * @param Imagick $source Coalesced multi-frame `Imagick` sequence.
+     * @param 'all'|int|string|array<int|string> $frames `'all'`, a single 1-based frame index, or a list of indices.
+     * @return array<int, Imagick> Cloned frame images keyed by 1-based frame number.
+     * @throws RuntimeException If any requested frame number exceeds the total frame count.
+     * @throws ImagickException If cloning a selected frame fails.
+     */
     private function selectFrames(Imagick $source, int|string|array $frames): array {
 
         $total = $source->getNumberImages();
@@ -1915,7 +2191,22 @@ class Imgconverter {
 
     }
 
-    // Converts the frames of a GIF or WebP
+    /**
+     * Converts selected frames of a GIF or WebP into an animation, a stacked strip/PDF, a ZIP archive, or loose files.
+     *
+     * @param Imagick $source Coalesced source frames (cleared once frames are extracted).
+     * @param string|array{blob?: string, base64?: string} $origin Original input for naming and `$delete` handling.
+     * @param string $format Canonical target format extension.
+     * @param int $quality Compression quality (`1`–`100`).
+     * @param string $background Background color for non-animated frame conversions.
+     * @param string|array{data?: string, filename?: string}|null $destination Resolved destination path or in-memory array.
+     * @param string|null $filename Resolved target file path on disk, or `null` for in-memory output.
+     * @param bool $delete Whether to delete the source file after writing to disk.
+     * @param array{width: int, height: int, resize: bool, bestfit: bool, enlarge: bool, size: string|null, orientation: 'portrait'|'landscape'|'auto'|null, dpi: int, pages: 'all'|int|string|array<int|string>, output: 'stack'|'zip'|'files'} $pdfOptions Effective PDF options when `$format` is `'pdf'`.
+     * @param array{frames: 'all'|int|string|array<int|string>|null, output: 'animate'|'stack'|'zip'|'files'|null, delay: int, loop: int|null} $options Effective animation options.
+     * @return bool|array{data: string, filename?: string} `true` when written to disk, or the output array in memory.
+     * @throws RuntimeException|ImagickException|ImagickPixelException If options conflict with `$format`, dimensions exceed limits, or conversion fails.
+     */
     private function convertFrames(Imagick $source, string|array $origin, string $format, int $quality, string $background, string|array|null $destination, ?string $filename, bool $delete, array $pdfOptions, array $options): bool|array {
 
         $animatedFormat = in_array($format, ['gif', 'webp']);
@@ -1937,6 +2228,7 @@ class Imgconverter {
 
             foreach ($frames as $frame) {
 
+                // Reset virtual canvas offsets left by coalesceImages() and clear the buffer between frames
                 $frame->setImagePage(0, 0, 0, 0);
                 $frame->setImageDispose(Imagick::DISPOSE_BACKGROUND);
                 $frame->setImageFormat($format);
@@ -1954,7 +2246,7 @@ class Imgconverter {
 
         }
 
-        // Stacked non PDF output is one tall image
+        // Non-PDF stack mode appends all selected frames vertically into a single tall image
         if (count($frames) > 1 && $mode === 'stack' && $format !== 'pdf') {
 
             $strip = new Imagick();
@@ -2005,7 +2297,14 @@ class Imgconverter {
 
     }    
 
-    // Returns the configured library or detects one
+    /**
+     * Validates the configured library or auto-detects an installed one (preferring Imagick over GD).
+     *
+     * Records `libraryc` (when explicitly configured) and `libraryu` in `$this->error` without mutating `$this->library`.
+     *
+     * @return 'imagick'|'gd' Active library name for the current conversion.
+     * @throws RuntimeException If the configured library is invalid/unloaded or neither extension is available.
+     */
     private function resolveLibrary(): string {
 
         $library = $this->library;
@@ -2057,7 +2356,19 @@ class Imgconverter {
 
     }
 
-    // Returns the chosen library if it can convert, or the other one when strict mode is off
+    /**
+     * Confirms that `$library` supports the input/output pair, or falls back to the alternate library when non-strict.
+     *
+     * Updates `$this->error['libraryu']` when falling back so `getLibraries()` reflects the library actually used.
+     *
+     * @param 'imagick'|'gd' $library Explicitly configured library name.
+     * @param string|null $mime GD-compatible input format name, or `null` if GD cannot read the input.
+     * @param string $format Canonical target format extension.
+     * @param array{read?: array<int, string>, create?: array<int, string>} $gdformats GD read/create capability lists.
+     * @param list<string> $imagickformats Uppercase format names returned by `Imagick::queryFormats()`.
+     * @return 'imagick'|'gd' Library capable of executing the conversion.
+     * @throws RuntimeException If neither library supports the conversion, or if `$this->strict` forbids falling back.
+     */
     private function ensureLibraryCanConvert(string $library, ?string $mime, string $format, array $gdformats, array $imagickformats): string {
 
         $can = [
@@ -2093,7 +2404,13 @@ class Imgconverter {
 
     }
 
-    // Formats that the installed GD extension can read and create
+    /**
+     * Lists the raster formats that the current PHP GD build can decode (`read`) and encode (`create`).
+     *
+     * Unsupported slots contain an empty string `''`.
+     *
+     * @return array{read: array{0: string, 1: string, 2: string, 3: string, 4: string}, create: array{0: string, 1: string, 2: string, 3: string, 4: string}} GD format capability map.
+     */
     private function getGdFormats(): array {
 
         return [
@@ -2118,6 +2435,12 @@ class Imgconverter {
 
     }    
 
+    /**
+     * Maps an input MIME type to the short format identifier used by the GD loader, or `null` if unsupported by GD.
+     *
+     * @param string $mimeType Detected input MIME type.
+     * @return 'jpg'|'png'|'webp'|'avif'|'gif'|null Canonical GD format key, or `null`.
+     */
     private function gdFormat(string $mimeType): ?string {
 
         return match ($mimeType) {
@@ -2131,7 +2454,12 @@ class Imgconverter {
 
     }
 
-    // Detects the MIME type of blob data through a temporary file
+    /**
+     * Detects the MIME type of raw binary content by writing it to a temporary stream.
+     *
+     * @param string $data Raw binary file bytes.
+     * @return string Detected MIME type string from `mime_content_type()`.
+     */
     private function getDataMimeType(string $data): string {
 
         $tempfile = tmpfile();
@@ -2151,7 +2479,11 @@ class Imgconverter {
 
     }
 
-    // MIME types accepted as input, according to the configuration
+    /**
+     * Returns the list of allowed input MIME types after applying the `$allowSvg` and `$allowPostScript` flags.
+     *
+     * @return array<int, string> Accepted MIME type strings.
+     */
     private function getAcceptedMimeTypes(): array {
 
         $mimetypes = self::MIME_TYPES;
@@ -2169,7 +2501,14 @@ class Imgconverter {
 
     }
 
-    // Creates a GD image from a file path or from blob/base64 data
+    /**
+     * Decodes a source file path or in-memory binary payload into a `GdImage` instance.
+     *
+     * @param string|array{blob?: string, base64?: string} $origin Source file path or decoded in-memory payload.
+     * @param string|null $mime GD format identifier returned by {@see self::gdFormat()} when `$origin` is a path.
+     * @return GdImage Decoded GD image resource.
+     * @throws RuntimeException If GD fails to decode the image.
+     */
     private function loadImageGd(string|array $origin, ?string $mime): GdImage {
 
         if (is_array($origin)) {
@@ -2198,7 +2537,16 @@ class Imgconverter {
 
     }
 
-    // Saves the image to $filename, or returns its content when $filename is null
+    /**
+     * Encodes an `Imagick` image to the target format, downscaling oversized `.ico` targets, and writes or returns the bytes.
+     *
+     * @param Imagick $image Prepared image ready for encoding.
+     * @param string $format Canonical target format extension.
+     * @param int $quality Compression quality (`1`–`100`).
+     * @param string|null $filename Destination file path on disk, or `null` to return the binary blob.
+     * @return string|null Binary image content when `$filename` is `null`; `null` when written to disk.
+     * @throws ImagickException|RuntimeException If resizing, encoding, or atomic file writing fails.
+     */
     private function encodeImageImagick(Imagick $image, string $format, int $quality, ?string $filename): ?string {
 
         $image->setFormat($format);
@@ -2208,20 +2556,16 @@ class Imgconverter {
         
             if ($image->getImageHeight() > 256 || $image->getImageWidth() > 256) {
 
-                // Checking if the height or width is greater than the maximum of 256 allowed by the .ico format
-                // and redefining if it is greater.
+                // ICO entries cannot exceed 256x256 px; cap the dominant axis at 256 and scale the other by the rounded aspect ratio
                 $image->getImageHeight() > 256 ? $height = 256 : $height = $image->getImageHeight();
                 $image->getImageWidth() > 256 ? $width = 256 : $width = $image->getImageWidth();
 
-                // Setting the image proportion.
                 $image->getImageHeight() >= $image->getImageWidth() ? $proportion = round($image->getImageHeight() / $image->getImageWidth(), 2) : $proportion = round($image->getImageWidth() / $image->getImageHeight(), 2);
 
-                // Adjusting the image proportion.
-                $image->getImageHeight() >= $image->getImageWidth() ? $width = round($height / $proportion) : $height = round($width / $proportion);
+                $image->getImageHeight() >= $image->getImageWidth() ? $width = (int) round($height / $proportion) : $height = (int) round($width / $proportion);
 
                 $image->adaptiveResizeImage(max(1, (int) $width), max(1, (int) $height), true);
 
-                // Liberando memória.
                 unset($height);
                 unset($width);
                 unset($proportion);
@@ -2232,7 +2576,7 @@ class Imgconverter {
 
         $imageBlob = $image->getImageBlob();
 
-        // Some builds list a format but cannot write it, and return nothing
+        // Some ImageMagick builds list a format in queryFormats() without having an encoder delegate compiled in
         if ((string) $imageBlob === '') {
             $this->fail("This server could not encode the image as $format!", 'Error converting the file!', __LINE__);
         }
@@ -2245,10 +2589,19 @@ class Imgconverter {
 
     }    
 
-    // Saves the image to $filename, or returns its content when $filename is null
+    /**
+     * Encodes a `GdImage` into binary bytes, optionally persisting it atomically to `$filename`.
+     *
+     * @param GdImage $image Prepared GD image.
+     * @param string $format Canonical GD target format (`'png'`, `'gif'`, `'jpg'`, `'webp'`, or `'avif'`).
+     * @param int $quality Format-specific compression parameter (`0`–`9` for PNG, `0`–`100` for JPEG/WebP/AVIF).
+     * @param string|null $filename Destination file path on disk, or `null` to skip writing to disk.
+     * @return string Encoded binary image bytes.
+     * @throws RuntimeException If saving to `$filename` fails.
+     */
     private function encodeImageGd(GdImage $image, string $format, int $quality, ?string $filename): string {
 
-        // Buffer necessary to get the content generated by gd image, since it is not possible to return the blob directly in a variable.
+        // GD encoders write directly to stdout when the path is null, so capture the bytes via output buffering
         ob_start();
 
         switch ($format) {
@@ -2285,10 +2638,21 @@ class Imgconverter {
 
     }
 
-    // Defines where the converted file goes. Returns [destination, filename]
+    /**
+     * Normalizes `$destination` and `$filename` into a concrete disk target or an in-memory return descriptor.
+     *
+     * Creates missing destination directories on disk (`0755`) and populates `$this->filename` and
+     * `$this->error['filename']` when targeting the filesystem.
+     *
+     * @param string|array{blob?: string, base64?: string} $origin Source file path or in-memory payload.
+     * @param string|array{data?: string, filename?: string}|null $destination Caller-supplied destination directory/file or data array.
+     * @param string|null $filename Caller-supplied base file name, or `null` to derive it from `$origin` / `$destination`.
+     * @param string $extension Canonical output file extension without leading dot.
+     * @return array{0: string|array{data: string, filename?: string}|null, 1: string|null} Tuple of `[resolvedDestination, resolvedFilePath]`.
+     * @throws RuntimeException If saving to disk from an in-memory `$origin` without a `$filename`.
+     */
     private function resolveOutput(string|array $origin, string|array|null $destination, ?string $filename, string $extension): array {
 
-        // Checking if the destination directory was specified. If not, gets the directory of the original file.
         if ($destination === null && is_string($origin)) {
 
             $destination = dirname($origin, 1);
@@ -2299,7 +2663,7 @@ class Imgconverter {
 
             $destination = $this->realpath($destination);
 
-            // Checking if the destination directory includes the file name.
+            // Treat a destination ending with the target extension as a complete file path rather than a directory
             if (str_ends_with(strtolower($destination), '.' . $extension)) {
 
                 $filename = pathinfo($destination, PATHINFO_BASENAME);
@@ -2307,14 +2671,12 @@ class Imgconverter {
 
             }
 
-            // If the destination directory does not exist, creates a new directory with the specified destination directory name.
             if ( ! file_exists($destination) ) {
 
                 mkdir($destination, 0755, true);
 
             }
 
-            // If the specified destination directory does not have a / at the end, adds / at the end.
             $length = strlen($destination);
 
             strtoupper(substr(PHP_OS, 0, 3)) === 'WIN' ? $last = strrpos($destination, '\\') : $last = strrpos($destination, '/');
@@ -2337,12 +2699,10 @@ class Imgconverter {
             }
             else {
 
-                // Getting only the file name, without the extension.
                 $filename = $this->removeFormatExtension($filename);
 
             }
 
-            // GETTING THE FILE NAME TO DISPLAY IN CASE OF AN ERROR.
             $this->error['filename'] = 'Chosen name for the converted file: ' . $filename . '.' . $extension;
 
             $this->filename['filename'] = $filename.'.' . $extension;
@@ -2408,7 +2768,6 @@ class Imgconverter {
 
             if($filename !== NULL){
 
-                // Getting only the file name, without the extension.
                 $filename = $this->removeFormatExtension($filename);
 
                 $filename = $filename.'.'.$extension;
@@ -2437,7 +2796,6 @@ class Imgconverter {
 
             if($filename !== NULL){
 
-                // Getting only the file name, without the extension.
                 $filename = $this->removeFormatExtension($filename);
 
                 $filename = $filename.'.'.$extension;
@@ -2452,7 +2810,14 @@ class Imgconverter {
 
     }
 
-    // Removes the extension only when it is a known format, so "photo.v2" is kept
+    /**
+     * Strips the trailing extension from `$filename` only when it matches a known format in `FORMATS`.
+     *
+     * Preserves dotted base names such as `"photo.v2"` whose suffix is not a recognized image format.
+     *
+     * @param string $filename File name optionally ending with a format extension.
+     * @return string Base file name without a recognized format extension.
+     */
     private function removeFormatExtension(string $filename): string {
 
         $extension = pathinfo($filename, PATHINFO_EXTENSION);
@@ -2463,9 +2828,20 @@ class Imgconverter {
 
     }    
 
-    // Writes to a temporary file and renames it, so an old file is never mistaken for the new one
+    /**
+     * Writes `$content` to `$filename` atomically via a temporary sibling file and `rename()`.
+     *
+     * Prevents half-written or pre-existing files from being mistaken for a completed conversion, and
+     * preserves existing file permissions when overwriting.
+     *
+     * @param string $filename Target file path in an existing directory.
+     * @param string $content Non-empty binary content to persist.
+     * @return void
+     * @throws RuntimeException If `$content` is empty, `$filename` is not writable, or writing/renaming fails.
+     */
     private function saveFile(string $filename, string $content): void {
 
+        // Write into a hidden temp file in the same directory so rename() is an atomic same-filesystem move
         $temp = dirname($filename) . DIRECTORY_SEPARATOR . '.' . uniqid('imgconverter_', true) . '.tmp';
 
         error_clear_last();
@@ -2474,14 +2850,14 @@ class Imgconverter {
             && ( ! file_exists($filename) || is_writable($filename) )
             && @file_put_contents($temp, $content) === strlen($content);
 
-        // Keeps the permissions of the file being replaced
+        // Preserve the permissions of an existing target file before replacing it
         if ($saved && is_file($filename)) {
             @chmod($temp, fileperms($filename) & 0777);
         }
 
         if ( ! $saved || ! @rename($temp, $filename) ) {
 
-            // The warning is hidden from the output, but its reason is kept for display_errors()
+            // Native warnings are suppressed from stdout, but their message is captured for display_errors()
             $reason = error_get_last()['message'] ?? '';
 
             if (is_file($temp)) unlink($temp);
@@ -2494,7 +2870,13 @@ class Imgconverter {
 
     }
 
-    // Builds a zip in a temporary file and returns its content
+    /**
+     * Packages `[filename => binaryData]` entries into a ZIP archive in the system temp directory and returns its bytes.
+     *
+     * @param array<string, string> $contents Archive entries keyed by internal file name.
+     * @return string Raw binary contents of the generated `.zip` archive.
+     * @throws RuntimeException If `ZipArchive` is unavailable or creating the temporary archive fails.
+     */
     private function createZip(array $contents): string {
 
         if ( ! class_exists('ZipArchive') ) {
@@ -2528,7 +2910,22 @@ class Imgconverter {
 
     }
 
-    // Saves or returns the generated files. $contents is [page or frame number => content]
+    /**
+     * Delivers one or more encoded page/frame blobs to disk (as single file, loose files, or ZIP) or as an in-memory array.
+     *
+     * Multi-file disk writes roll back any already-created files if a later write fails, and `$delete`
+     * is skipped when returning in-memory data or when `$origin` was overwritten in place.
+     *
+     * @param array<int, string> $contents Encoded binary blobs keyed by 1-based page or frame number.
+     * @param string $extension Canonical output file extension without leading dot.
+     * @param string $mode Output mode (`'animate'`, `'stack'`, `'zip'`, or `'files'`).
+     * @param string|array{blob?: string, base64?: string} $origin Original input for naming fallback and `$delete`.
+     * @param string|array{data?: string, filename?: string}|null $destination Resolved destination path or in-memory array.
+     * @param string|null $filename Resolved target file path on disk, or `null` for in-memory output.
+     * @param bool $delete Whether to remove the source file after saving to disk.
+     * @return bool|array{data: string, filename: string} `true` when written to disk, or `['data' => ..., 'filename' => ...]`.
+     * @throws RuntimeException If `'files'` is combined with an array destination, or if archiving, saving, or deleting fails.
+     */
     private function deliverOutputs(array $contents, string $extension, string $mode, string|array $origin, string|array|null $destination, ?string $filename, bool $delete): bool|array {
 
         $toArray = is_array($destination);
@@ -2609,7 +3006,17 @@ class Imgconverter {
 
     }
 
-    // Merges and validates PDF options. Returns the resulting array
+    /**
+     * Validates and merges caller-supplied PDF options (case-insensitive keys) into `$current`.
+     *
+     * Setting `'size'` without explicit `'width'` or `'height'` resets any previously stored custom
+     * dimensions in `$current` back to `0`.
+     *
+     * @param array{width: int, height: int, resize: bool, bestfit: bool, enlarge: bool, size: string|null, orientation: 'portrait'|'landscape'|'auto'|null, dpi: int, pages: 'all'|int|string|array<int|string>, output: 'stack'|'zip'|'files'} $current Base PDF options.
+     * @param array<string, mixed> $options Overrides to validate and merge.
+     * @return array{width: int, height: int, resize: bool, bestfit: bool, enlarge: bool, size: string|null, orientation: 'portrait'|'landscape'|'auto'|null, dpi: int, pages: 'all'|int|string|array<int|string>, output: 'stack'|'zip'|'files'} Merged PDF options.
+     * @throws RuntimeException If an unknown key or invalid value is encountered.
+     */
     private function mergePdfOptions(array $current, array $options): array {
 
         $options = array_change_key_case($options, CASE_LOWER);
@@ -2645,7 +3052,14 @@ class Imgconverter {
 
     }
 
-    // Merges and validates animation options. Returns the resulting array
+    /**
+     * Validates and merges caller-supplied animation options (case-insensitive keys) into `$current`.
+     *
+     * @param array{frames: 'all'|int|string|array<int|string>|null, output: 'animate'|'stack'|'zip'|'files'|null, delay: int, loop: int|null} $current Base animation options.
+     * @param array<string, mixed> $options Overrides to validate and merge.
+     * @return array{frames: 'all'|int|string|array<int|string>|null, output: 'animate'|'stack'|'zip'|'files'|null, delay: int, loop: int|null} Merged animation options.
+     * @throws RuntimeException If an unknown key or invalid value is encountered.
+     */
     private function mergeAnimationOptions(array $current, array $options): array {
 
         foreach (array_change_key_case($options, CASE_LOWER) as $key => $value) {
@@ -2670,7 +3084,12 @@ class Imgconverter {
 
     }
 
-    // True when every item is a positive integer or numeric string
+    /**
+     * Checks that `$pages` is non-empty and every element is a positive 1-based integer or numeric string.
+     *
+     * @param array<mixed> $pages Candidate page or frame numbers.
+     * @return bool `true` if `$pages` contains at least one element and all elements match `/^[1-9]\d*$/`.
+     */
     private function arePageNumbers(array $pages): bool {
 
         foreach ($pages as $page) {
@@ -2681,12 +3100,19 @@ class Imgconverter {
 
     }
 
+    /**
+     * Parses a CSS color keyword, `#hex`, `rgb()`/`rgba()`, or `hsl()`/`hsla()` string into `[r, g, b]`.
+     *
+     * Alpha components in `rgba()` and `hsla()` are ignored, out-of-range RGB/HSL values are clamped
+     * (hue wraps modulo 360), and unrecognized inputs fall back to black `[0, 0, 0]`.
+     *
+     * @param string $color CSS color representation.
+     * @return array{0: int|float, 1: int|float, 2: int|float} Red, green, and blue channels (`0`–`255`).
+     */
     private function cssColorToRgb($color) {
 
-        // Remove spaces and convert to lowercase
         $color = strtolower( trim($color) );
 
-        // Check if the color is a CSS color name
         $cssColors = [
             'aliceblue' => [240, 248, 255],
             'antiquewhite' => [250, 235, 215],
@@ -2841,23 +3267,25 @@ class Imgconverter {
         if ( isset($cssColors[$color]) )
             return $cssColors[$color];
 
-        // Check if the color is hexadecimal
         if ( preg_match('/^#([a-f0-9]{3}){1,2}$/i', $color) )
             return $this->hexToRgb($color);
 
-        // Check if the color is RGB or RGBA
         if ( preg_match('/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(,\s*[\d\.]+)?\s*\)$/i', $color, $matches) )
             return [min(255, (int) $matches[1]), min(255, (int) $matches[2]), min(255, (int) $matches[3])];
 
-        // Check if the color is HSL or HSLA
         if ( preg_match('/^hsla?\(\s*(\d+)\s*,\s*(\d+)%\s*,\s*(\d+)%\s*(,\s*[\d\.]+)?\s*\)$/i', $color, $matches) )
             return $this->hslToRgb($matches[1] % 360, min(100, (int) $matches[2]), min(100, (int) $matches[3]));
 
-        // If the color is not recognized, return black as default
         return [0, 0, 0];
 
     }
 
+    /**
+     * Converts a 3-digit or 6-digit hexadecimal color string (with or without `#`) into `[r, g, b]`.
+     *
+     * @param string $hex Hexadecimal color string (`#rgb`, `rgb`, `#rrggbb`, or `rrggbb`).
+     * @return array{0: int|float, 1: int|float, 2: int|float} Red, green, and blue channel values (`0`–`255`).
+     */
     private function hexToRgb($hex) {
 
         $hex = str_replace('#', '', $hex);
@@ -2885,6 +3313,14 @@ class Imgconverter {
 
     }
 
+    /**
+     * Converts HSL color coordinates (`0`–`360` hue, `0`–`100` saturation and lightness) into rounded `[r, g, b]`.
+     *
+     * @param int|float|numeric-string $h Hue angle in degrees (`0`–`360`).
+     * @param int|float|numeric-string $s Saturation percentage (`0`–`100`).
+     * @param int|float|numeric-string $l Lightness percentage (`0`–`100`).
+     * @return array{0: float, 1: float, 2: float} Rounded RGB channel values (`0.0`–`255.0`).
+     */
     private function hslToRgb($h, $s, $l) {
 
         $h /= 360;
@@ -2911,10 +3347,18 @@ class Imgconverter {
 
         }
 
-        return [round($r * 255), round($g * 255), round($b * 255)];
+        return [(int) round($r * 255), (int) round($g * 255), (int) round($b * 255)];
 
     }
 
+    /**
+     * Evaluates a single normalized RGB channel (`0.0`–`1.0`) from HSL intermediates `$p`, `$q`, and shifted hue `$t`.
+     *
+     * @param float $p Lower lightness intermediate.
+     * @param float $q Upper lightness intermediate.
+     * @param float $t Hue offset (`[0, 1]`, wrapped if outside the unit interval).
+     * @return float Normalized channel intensity in `[0.0, 1.0]`.
+     */
     private function hueToRgb($p, $q, $t) {
 
         if ($t < 0) $t += 1;
@@ -2931,6 +3375,14 @@ class Imgconverter {
 
     }
 
+    /**
+     * Trims Unicode whitespace/control characters and normalizes path separators for the current OS without touching disk.
+     *
+     * Unlike PHP's built-in `realpath()`, this method works purely on strings so non-existent output paths can be normalized.
+     *
+     * @param string $path Raw file or directory path.
+     * @return string Trimmed path using platform-native directory separators.
+     */
     private function realpath( string $path ): string {
 
         $path = preg_replace( self::REGEX_SPACE_UNI, '', $path ) ?? $path;
@@ -2956,7 +3408,15 @@ class Imgconverter {
 
     }
 
-    // Records the error details and throws the exception
+    /**
+     * Records the failure message, category, and source line in `$this->error` and throws a `RuntimeException`.
+     *
+     * @param string $message Human-readable error message.
+     * @param string $type Short error category stored for {@see self::display_errors()}.
+     * @param int $line Source line number where the failure was triggered.
+     * @return never
+     * @throws RuntimeException Always thrown with `$message`.
+     */
     private function fail(string $message, string $type, int $line): void {
 
         $this->error['msg'] = 'Error message: ' . $message;
@@ -2967,7 +3427,11 @@ class Imgconverter {
 
     }    
 
-    // Keeps the libraries for getLibraries() and clears the error details
+    /**
+     * Copies the chosen and used library names from `$this->error` into `$this->getLibs` and clears `$this->error`.
+     *
+     * @return void
+     */
     private function storeLibrariesAndResetErrors(): void {
 
         $this->getLibs['chosenLibrary'] = trim(preg_replace('/^.+?:\s*/m', '', $this->error['libraryc']));
