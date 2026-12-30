@@ -37,7 +37,7 @@ use ZipArchive;
  * Converts images, PDF documents, and GIF/WebP animations across formats using Imagick or GD.
  *
  * @author    Pedro Rigolin
- * @link      https://github.com/pedrohrigolin/Img-Converter-PHP
+ * @link      https://github.com/pedrohrigolin/img-converter-php
  * @version   1.0.0
  */
 class Imgconverter {
@@ -784,7 +784,7 @@ class Imgconverter {
      * $blob = $converter->convert(['path.jpg', ['path' => 'doc.pdf', 'pages' => [1, 2]]], 'pdf', ['data' => 'blob']);
      *
      * @author Pedro Rigolin
-     * @link https://github.com/pedrohrigolin/Img-Converter-PHP
+     * @link https://github.com/pedrohrigolin/img-converter-php
      * @param string|array{blob?: string, base64?: string}|array<int, string|array{blob?: string, base64?: string, path?: string|array{blob?: string, base64?: string}, pages?: 'all'|int|string|array<int|string>, frames?: 'all'|int|string|array<int|string>}> $origin Source path, `['blob' => ...]` / `['base64' => ...]` payload, or list of inputs.
      * @param string|null $format Target format or alias from `FORMATS` (mandatory unless configured via `initialize()`).
      * @param string|array{data?: 'blob'|'base64'}|null $destination Output directory/file path, `['data' => 'blob'|'base64']`, or `null`.
