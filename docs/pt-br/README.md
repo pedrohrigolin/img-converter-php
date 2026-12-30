@@ -33,7 +33,7 @@ Todas as conversões passam pelo método `convert()`, combinando configuração 
 
 | Cap. | Documento | O que você encontra |
 | :--- | :--- | :--- |
-| **01** | [Instalação e Frameworks](01-installation-and-frameworks.md) | Sua primeira conversão (`PNG → JPG`), verificação do ambiente, uso sem Composer (`require_once`) ou via Git VCS, e integração em PHP puro, CodeIgniter 3, Laravel e CodeIgniter 4. |
+| **01** | [Instalação e Frameworks](01-installation-and-frameworks.md) | Sua primeira conversão (`PNG → JPG`), verificação do ambiente, uso sem Composer (`require_once`) ou via Composer (Packagist), e integração em PHP puro, CodeIgniter 3, Laravel e CodeIgniter 4. |
 | **02** | [Entradas e Saídas](02-inputs-and-outputs.md) | Caminho, `blob`, `base64`, Data URIs de `<canvas>`, uploads `$_FILES` e downloads HTTP; destinos em disco e em memória; `getFilename()` e regras de `delete: true`. |
 | **03** | [Opções de Imagem](03-image-options.md) | Formatos e aliases (`availableFormats()`), WebP/AVIF, fotos `HEIC`/`TIFF`/`PSD`, vetores `SVG`/`EPS` em alta DPI, escala de `quality`, cores de `background`, contraste automático (`brightness`) e `.ico`. |
 | **04** | [Trabalhando com PDF](04-pdf.md) | Imagem para PDF (tamanho exato, presets `A4`/`Letter`, medidas customizadas em pontos como etiquetas e slides `16:9`, `enlarge`, `dpi`) e PDF para imagens/ZIP/novo PDF com filtragem e reordenação de páginas. |

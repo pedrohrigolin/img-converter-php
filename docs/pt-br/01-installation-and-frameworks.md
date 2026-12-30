@@ -95,31 +95,15 @@ Se nem `gd` nem `imagick` estiverem habilitados nesse SAPI, `new Imgconverter()`
 
 ---
 
-## Instalação com Composer (Repositório VCS)
+## Instalação com Composer (Packagist)
 
-O pacote não está publicado no Packagist. Para gerenciá-lo pelo Composer, adicione o repositório Git ao `composer.json` da sua aplicação:
-
-```json
-{
-    "repositories": [
-        {
-            "type": "vcs",
-            "url": "https://github.com/pedrohrigolin/img-converter-php.git"
-        }
-    ],
-    "require": {
-        "pedrohrigolin/img-converter": "^1.0.0"
-    }
-}
-```
-
-Depois instale/atualize a dependência:
+Para instalar via Composer a partir do Packagist:
 
 ```bash
-composer update pedrohrigolin/img-converter
+composer require pedrohrigolin/img-converter
 ```
 
-O `autoload` (`classmap`) do `composer.json` registra automaticamente `Imgconverter.php` *(observação: a instalação via Composer ainda não foi testada em projeto externo)*.
+O `autoload` (`classmap`) do `composer.json` registra automaticamente `Imgconverter.php` (instalação e autoload testados na v1.0.0).
 
 ---
 
@@ -177,7 +161,7 @@ Se você carregar a biblioteca no `application/config/autoload.php` (`$autoload[
 
 ### Laravel
 
-Salve `Imgconverter.php` em `app/Libraries/Imgconverter.php` e carregue-o com `require_once` (forma testada em PHP 8.4; caso configure autoload via Composer ou `autoload.classmap`, o `require_once` pode ser omitido):
+Salve `Imgconverter.php` em `app/Libraries/Imgconverter.php` e carregue-o com `require_once` (no Laravel, o teste em PHP 8.4 foi feito com `require_once`, não pelo Composer; caso utilize autoload via Composer ou `autoload.classmap`, o `require_once` pode ser omitido):
 
 ```php
 <?php
@@ -238,7 +222,7 @@ class AppServiceProvider extends ServiceProvider
 > [!NOTE]
 > O exemplo abaixo segue o padrão de autoload do CodeIgniter 4, mas **não foi testado** em uma aplicação CI4 real.
 
-Se não estiver instalando via Composer VCS, salve `Imgconverter.php` em `app/Libraries/Imgconverter.php` e registre-o em `app/Config/Autoload.php`:
+Se não estiver instalando via Composer, salve `Imgconverter.php` em `app/Libraries/Imgconverter.php` e registre-o em `app/Config/Autoload.php`:
 
 ```php
 public $classmap = [

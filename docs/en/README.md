@@ -33,7 +33,7 @@ Every conversion goes through `convert()`, combining reusable configuration (`ne
 
 | Ch. | Document | What It Covers |
 | :--- | :--- | :--- |
-| **01** | [Installation and Frameworks](01-installation-and-frameworks.md) | Your first conversion (`PNG → JPG`), checking your environment, standalone `require_once` or Git VCS setup, and integration in plain PHP, CodeIgniter 3, Laravel, and CodeIgniter 4. |
+| **01** | [Installation and Frameworks](01-installation-and-frameworks.md) | Your first conversion (`PNG → JPG`), checking your environment, standalone `require_once` or Composer (Packagist) setup, and integration in plain PHP, CodeIgniter 3, Laravel, and CodeIgniter 4. |
 | **02** | [Inputs and Outputs](02-inputs-and-outputs.md) | File paths, `blob`, `base64`, `<canvas>` Data URIs, `$_FILES` uploads, and HTTP downloads; disk and in-memory destinations; `getFilename()` and `delete: true` rules. |
 | **03** | [Image Options](03-image-options.md) | Formats and aliases (`availableFormats()`), WebP/AVIF, `HEIC`/`TIFF`/`PSD` photos, high-DPI `SVG`/`EPS` vectors, `quality` scaling, `background` colors, automatic contrast (`brightness`), and `.ico`. |
 | **04** | [Working with PDF](04-pdf.md) | Image to PDF (exact size, `A4`/`Letter` presets, custom point dimensions such as labels and `16:9` slides, `enlarge`, `dpi`) and PDF to images/ZIP/new PDF with page filtering and reordering. |

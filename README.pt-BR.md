@@ -1,6 +1,7 @@
 # Imgconverter (`img-converter-php`)
 
 [![Version](https://img.shields.io/badge/Version-v1.0.0-green.svg)](https://github.com/pedrohrigolin/img-converter-php/releases/latest)
+[![Packagist](https://img.shields.io/packagist/v/pedrohrigolin/img-converter.svg)](https://packagist.org/packages/pedrohrigolin/img-converter)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![PHP](https://img.shields.io/badge/PHP-8.0%2B-777BB4.svg)](https://www.php.net/)
 
@@ -63,29 +64,15 @@ Copie `Imgconverter.php` para o seu projeto e inclua o arquivo:
 require_once __DIR__ . '/Imgconverter.php';
 ```
 
-**Opção B — Via Composer (repositório Git):**
+**Opção B — Via Composer (Packagist):**
 
-O pacote ainda não está publicado no Packagist. Para instalá-lo via Composer, aponte para o repositório Git no seu `composer.json`:
-
-```json
-{
-    "repositories": [
-        {
-            "type": "vcs",
-            "url": "https://github.com/pedrohrigolin/img-converter-php.git"
-        }
-    ],
-    "require": {
-        "pedrohrigolin/img-converter": "^1.0.0"
-    }
-}
+```bash
+composer require pedrohrigolin/img-converter
 ```
-
-Em seguida, execute `composer update pedrohrigolin/img-converter` *(requer a tag `v1.0.0` publicada no repositório; veja a observação na [tabela de compatibilidade](#-compatibilidade-e-ambientes-testados))*.
 
 ### PHP puro
 
-Sem Composer (forma testada — tanto o namespace `pedrohrigolin\ImgConverter\Imgconverter` quanto o alias global `Imgconverter` ficam disponíveis ao carregar o arquivo):
+Sem Composer (tanto o namespace `pedrohrigolin\ImgConverter\Imgconverter` quanto o alias global `Imgconverter` ficam disponíveis ao carregar o arquivo):
 
 ```php
 <?php
@@ -196,7 +183,7 @@ class ImagemController extends Controller
 }
 ```
 
-Se utilizar autoload pelo Composer (repositório VCS ou `autoload.classmap` no `composer.json`) ou `$classmap` em `app/Config/Autoload.php` no **CodeIgniter 4**, o `require_once` acima não é necessário (basta manter o `use pedrohrigolin\ImgConverter\Imgconverter;`).
+Se utilizar autoload pelo Composer (`composer require pedrohrigolin/img-converter` ou `autoload.classmap` no `composer.json`) ou `$classmap` em `app/Config/Autoload.php` no **CodeIgniter 4**, o `require_once` acima não é necessário (basta manter o `use pedrohrigolin\ImgConverter\Imgconverter;`).
 
 ---
 
@@ -383,10 +370,10 @@ O código exige **PHP 8.0 ou superior** e normaliza separadores de diretório au
 | Ambiente / Framework | Versão do PHP | Status | Observações |
 | :--- | :--- | :--- | :--- |
 | **PHP puro (CLI / Web)** | PHP 8.3 e 8.4 | **Testado** | Uso direto com `require_once` via namespace `pedrohrigolin\ImgConverter\Imgconverter` ou alias global `Imgconverter`. |
-| **Laravel** | PHP 8.4 | **Testado** | Testado carregando `app/Libraries/Imgconverter.php` com `require_once`. A instalação via Composer não foi testada. |
+| **Laravel** | PHP 8.4 | **Testado** | Testado carregando `app/Libraries/Imgconverter.php` com `require_once` (não testado pelo Composer no Laravel). |
 | **CodeIgniter 3 (`3.1.13`)** | PHP 8.0 | **Testado** | Carregamento nativo com `$this->load->library('imgconverter')` em `application/libraries/Imgconverter.php` (via `class_alias` global). |
 | **CodeIgniter 4** | PHP 8.0+ | **Não testado** | Compatível por design via `require_once`, `$classmap` em `app/Config/Autoload.php` ou Composer, porém não validado em aplicação CI4 real. |
-| **Instalação via Composer** | PHP 8.0+ | **Não testada** | `composer.json` configurado com `autoload.classmap`, mas a instalação via repositório VCS não foi testada. |
+| **Instalação via Composer** | PHP 8.0+ | **Testada** | Instalação via Packagist (`pedrohrigolin/img-converter`) e autoload testados na v1.0.0. |
 
 ---
 
