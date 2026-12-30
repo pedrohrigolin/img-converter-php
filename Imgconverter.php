@@ -93,14 +93,14 @@ class Imgconverter {
     /**
      * Default frame selection, timing, loop, and delivery options for GIF and WebP animations.
      *
-     * `null` values defer to the default behavior of the chosen target format.
+     * `null` values defer to the source animation timing or the defaults of the target format.
      *
-     * @var array{frames: 'all'|int|string|array<int|string>|null, output: 'animate'|'stack'|'zip'|'files'|null, delay: int, loop: int|null}
+     * @var array{frames: 'all'|int|string|array<int|string>|null, output: 'animate'|'stack'|'zip'|'files'|null, delay: int|null, loop: int|null}
      */
     private $animation = [
         'frames' => null,
         'output' => null,
-        'delay' => 100,
+        'delay' => null,
         'loop' => null
     ];
 
@@ -578,7 +578,7 @@ class Imgconverter {
     /**
      * Verifies that GD or Imagick is available and optionally applies initial configuration.
      *
-     * @param array{library?: 'imagick'|'gd'|null, strict?: bool, brightness?: int|float|numeric-string, allowSvg?: bool, allowPostScript?: bool, format?: string|null, destination?: string|array{data?: 'blob'|'base64'}|null, filename?: string|null, quality?: int|null, background?: string|null, delete?: bool|null, pdf?: array{size?: string|null, width?: int, height?: int, orientation?: 'portrait'|'landscape'|'auto'|null, resize?: bool, bestfit?: bool, enlarge?: bool, dpi?: int, pages?: 'all'|int|string|array<int|string>, output?: 'stack'|'zip'|'files'}, animation?: array{frames?: 'all'|int|string|array<int|string>|null, output?: 'animate'|'stack'|'zip'|'files'|null, delay?: int, loop?: int|null}}|null $config Optional configuration forwarded to {@see self::initialize()}.
+     * @param array{library?: 'imagick'|'gd'|null, strict?: bool, brightness?: int|float|numeric-string, allowSvg?: bool, allowPostScript?: bool, format?: string|null, destination?: string|array{data?: 'blob'|'base64'}|null, filename?: string|null, quality?: int|null, background?: string|null, delete?: bool|null, pdf?: array{size?: string|null, width?: int, height?: int, orientation?: 'portrait'|'landscape'|'auto'|null, resize?: bool, bestfit?: bool, enlarge?: bool, dpi?: int, pages?: 'all'|int|string|array<int|string>, output?: 'stack'|'zip'|'files'}, animation?: array{frames?: 'all'|int|string|array<int|string>|null, output?: 'animate'|'stack'|'zip'|'files'|null, delay?: int|null, loop?: int|null}}|null $config Optional configuration forwarded to {@see self::initialize()}.
      * @throws RuntimeException If neither GD nor Imagick is loaded, or if any configuration option is invalid.
      */
     public function __construct( array|null $config = null ) {
@@ -629,7 +629,7 @@ class Imgconverter {
      *
      * @since v0.0.1
      * @version 1.0.0
-     * @param array{library?: 'imagick'|'gd'|null, strict?: bool, brightness?: int|float|numeric-string, allowSvg?: bool, allowPostScript?: bool, format?: string|null, destination?: string|array{data?: 'blob'|'base64'}|null, filename?: string|null, quality?: int|null, background?: string|null, delete?: bool|null, pdf?: array{size?: string|null, width?: int, height?: int, orientation?: 'portrait'|'landscape'|'auto'|null, resize?: bool, bestfit?: bool, enlarge?: bool, dpi?: int, pages?: 'all'|int|string|array<int|string>, output?: 'stack'|'zip'|'files'}, animation?: array{frames?: 'all'|int|string|array<int|string>|null, output?: 'animate'|'stack'|'zip'|'files'|null, delay?: int, loop?: int|null}} $config Configuration values to apply.
+     * @param array{library?: 'imagick'|'gd'|null, strict?: bool, brightness?: int|float|numeric-string, allowSvg?: bool, allowPostScript?: bool, format?: string|null, destination?: string|array{data?: 'blob'|'base64'}|null, filename?: string|null, quality?: int|null, background?: string|null, delete?: bool|null, pdf?: array{size?: string|null, width?: int, height?: int, orientation?: 'portrait'|'landscape'|'auto'|null, resize?: bool, bestfit?: bool, enlarge?: bool, dpi?: int, pages?: 'all'|int|string|array<int|string>, output?: 'stack'|'zip'|'files'}, animation?: array{frames?: 'all'|int|string|array<int|string>|null, output?: 'animate'|'stack'|'zip'|'files'|null, delay?: int|null, loop?: int|null}} $config Configuration values to apply.
      * @return bool Always returns `true` when validation succeeds.
      * @throws RuntimeException If `library`, `strict`, `brightness`, `pdf`, or `animation` contains an invalid value.
      */
@@ -762,8 +762,9 @@ class Imgconverter {
      * - `'output'`: `'animate'` (`gif`/`webp` only), `'stack'` (vertical strip or multi-page `pdf`),
      *   `'zip'`, `'files'`, or `null` (`null` defaults to `'animate'` for `gif`/`webp` and `'stack'`
      *   otherwise; list conversions only accept `null` or `'animate'`; default: `null`).
-     * - `'delay'`: `int > 0` frame duration in milliseconds for still items in a list animation;
-     *   animated sources keep their original frame delays (default: `100`).
+     * - `'delay'`: `int > 0` frame duration in milliseconds (overrides frame speed in single-file animated
+     *   conversions and sets the duration of still items in list animations), or `null` to keep original
+     *   frame delays (`100` ms for still items in a list; default: `null`).
      * - `'loop'`: `int >= 0` (`0` loops indefinitely) or `null` to keep the source loop count (`0` for
      *   list animations; default: `null`).
      *
@@ -781,7 +782,7 @@ class Imgconverter {
      * @param int|null $quality Compression quality (`1`–`100` for Imagick, `0`–`100` for GD; default: `100`).
      * @param string|null $background Background color (CSS name, `#hex`, `rgb()`/`rgba()`, or `hsl()`/`hsla()`) for transparency or PDF pages.
      * @param array{size?: string|null, width?: int, height?: int, orientation?: 'portrait'|'landscape'|'auto'|null, resize?: bool, bestfit?: bool, enlarge?: bool, dpi?: int, pages?: 'all'|int|string|array<int|string>, output?: 'stack'|'zip'|'files'}|null $pdf PDF page and rendering options for this call.
-     * @param array{frames?: 'all'|int|string|array<int|string>|null, output?: 'animate'|'stack'|'zip'|'files'|null, delay?: int, loop?: int|null}|null $animation GIF/WebP frame and animation options for this call.
+     * @param array{frames?: 'all'|int|string|array<int|string>|null, output?: 'animate'|'stack'|'zip'|'files'|null, delay?: int|null, loop?: int|null}|null $animation GIF/WebP frame and animation options for this call.
      * @param bool|null $delete Deletes source file(s) after writing to a different path on disk (ignored for array `$destination`).
      * @return bool|array{data: string, filename?: string} `true` when written to disk, or an array with `'data'` (and optional `'filename'`) when returning in memory.
      * @throws InvalidArgumentException If `$format` is missing, `$destination` is `'1'`/`''`, `$filename` contains slashes, or base64 decoding fails.
@@ -1625,7 +1626,7 @@ class Imgconverter {
      * @param int|null $quality Compression quality (`1`–`100`; default: `100`).
      * @param string|null $background Background color specification, or `''`/`null`.
      * @param array{size?: string|null, width?: int, height?: int, orientation?: 'portrait'|'landscape'|'auto'|null, resize?: bool, bestfit?: bool, enlarge?: bool, dpi?: int, pages?: 'all'|int|string|array<int|string>, output?: 'stack'|'zip'|'files'}|null $pdf PDF options for this call.
-     * @param array{frames?: 'all'|int|string|array<int|string>|null, output?: 'animate'|null, delay?: int, loop?: int|null}|null $animation Animation options for this call (`output`, if passed here, must be `null` or `'animate'`).
+     * @param array{frames?: 'all'|int|string|array<int|string>|null, output?: 'animate'|null, delay?: int|null, loop?: int|null}|null $animation Animation options for this call (`output`, if passed here, must be `null` or `'animate'`).
      * @param bool|null $delete Whether to remove source files on disk after saving.
      * @return bool|array{data: string, filename?: string} `true` when written to disk, or the output array in memory.
      * @throws InvalidArgumentException If `$filename` contains directory slashes.
@@ -1839,15 +1840,15 @@ class Imgconverter {
      * Assembles validated list items into a single GIF or WebP animation centered on a uniform canvas.
      *
      * The canvas matches the widest and tallest frame across all items. Still inputs (including single-frame
-     * GIF/WebP files and rendered PDF pages) use `$options['delay']`, whereas multi-frame animations preserve
-     * each frame's original display duration.
+     * GIF/WebP files and rendered PDF pages) use `$options['delay']` (`100` ms when `null`), whereas multi-frame
+     * animations preserve each frame's original display duration.
      *
      * @param list<array{0: string|array{blob?: string, base64?: string}, 1: array{width: int, height: int, resize: bool, bestfit: bool, enlarge: bool, size: string|null, orientation: 'portrait'|'landscape'|'auto'|null, dpi: int, pages: 'all'|int|string|array<int|string>, output: 'stack'|'zip'|'files'}|null, 2: 'all'|int|string|array<int|string>|null}> $items Normalized `[source, pdfOptions, frames]` tuples.
      * @param string $format Target animation format (`'gif'` or `'webp'`).
      * @param int $quality Compression quality (`1`–`100`).
      * @param string $background Canvas background color, or `''` for transparent padding.
      * @param array{width: int, height: int, resize: bool, bestfit: bool, enlarge: bool, size: string|null, orientation: 'portrait'|'landscape'|'auto'|null, dpi: int, pages: 'all'|int|string|array<int|string>, output: 'stack'|'zip'|'files'} $pdfOptions Effective PDF rendering options.
-     * @param array{frames: 'all'|int|string|array<int|string>|null, output: 'animate'|'stack'|'zip'|'files'|null, delay: int, loop: int|null} $options Effective animation options.
+     * @param array{frames: 'all'|int|string|array<int|string>|null, output: 'animate'|'stack'|'zip'|'files'|null, delay: int|null, loop: int|null} $options Effective animation options.
      * @return Imagick Multi-frame Imagick sequence ready for `getImagesBlob()`.
      * @throws ImagickException|ImagickPixelException|RuntimeException If rendering or frame composition fails.
      */
@@ -1879,8 +1880,8 @@ class Imgconverter {
 
             foreach ($images as $image) {
 
-                // Convert native frame delay (ticks / ticksPerSecond) to milliseconds; still inputs use $options['delay']
-                $delay = $still ? $options['delay'] : $image->getImageDelay() * 1000 / max(1, $image->getImageTicksPerSecond());
+                // Convert native frame delay (ticks / ticksPerSecond) to milliseconds; still inputs use $options['delay'] (100 ms default)
+                $delay = $still ? ($options['delay'] ?? 100) : $image->getImageDelay() * 1000 / max(1, $image->getImageTicksPerSecond());
 
                 $frames[] = [$image, $delay];
                 $width = max($width, $image->getImageWidth());
@@ -2203,7 +2204,7 @@ class Imgconverter {
      * @param string|null $filename Resolved target file path on disk, or `null` for in-memory output.
      * @param bool $delete Whether to delete the source file after writing to disk.
      * @param array{width: int, height: int, resize: bool, bestfit: bool, enlarge: bool, size: string|null, orientation: 'portrait'|'landscape'|'auto'|null, dpi: int, pages: 'all'|int|string|array<int|string>, output: 'stack'|'zip'|'files'} $pdfOptions Effective PDF options when `$format` is `'pdf'`.
-     * @param array{frames: 'all'|int|string|array<int|string>|null, output: 'animate'|'stack'|'zip'|'files'|null, delay: int, loop: int|null} $options Effective animation options.
+     * @param array{frames: 'all'|int|string|array<int|string>|null, output: 'animate'|'stack'|'zip'|'files'|null, delay: int|null, loop: int|null} $options Effective animation options.
      * @return bool|array{data: string, filename?: string} `true` when written to disk, or the output array in memory.
      * @throws RuntimeException|ImagickException|ImagickPixelException If options conflict with `$format`, dimensions exceed limits, or conversion fails.
      */
@@ -2234,6 +2235,14 @@ class Imgconverter {
                 $frame->setImageFormat($format);
                 $frame->setImageCompressionQuality($quality);
                 $frame->setImageIterations($options['loop'] ?? $iterations);
+                
+                if ($options['delay'] !== null) {
+
+                    $frame->setImageTicksPerSecond(100);
+                    $frame->setImageDelay(max(1, (int) round($options['delay'] / 10)));
+
+                }
+
                 $animation->addImage($frame);
                 $frame->clear();
 
@@ -3055,9 +3064,9 @@ class Imgconverter {
     /**
      * Validates and merges caller-supplied animation options (case-insensitive keys) into `$current`.
      *
-     * @param array{frames: 'all'|int|string|array<int|string>|null, output: 'animate'|'stack'|'zip'|'files'|null, delay: int, loop: int|null} $current Base animation options.
+     * @param array{frames: 'all'|int|string|array<int|string>|null, output: 'animate'|'stack'|'zip'|'files'|null, delay: int|null, loop: int|null} $current Base animation options.
      * @param array<string, mixed> $options Overrides to validate and merge.
-     * @return array{frames: 'all'|int|string|array<int|string>|null, output: 'animate'|'stack'|'zip'|'files'|null, delay: int, loop: int|null} Merged animation options.
+     * @return array{frames: 'all'|int|string|array<int|string>|null, output: 'animate'|'stack'|'zip'|'files'|null, delay: int|null, loop: int|null} Merged animation options.
      * @throws RuntimeException If an unknown key or invalid value is encountered.
      */
     private function mergeAnimationOptions(array $current, array $options): array {
@@ -3067,7 +3076,7 @@ class Imgconverter {
             $valid = match ($key) {
                 'frames' => $value === null || $value === 'all' || $this->arePageNumbers((array) $value),
                 'output' => in_array($value, [null, 'animate', 'stack', 'zip', 'files'], true),
-                'delay' => is_int($value) && $value > 0,
+                'delay' => $value === null || (is_int($value) && $value > 0),
                 'loop' => $value === null || (is_int($value) && $value >= 0),
                 default => false,
             };
@@ -3107,7 +3116,7 @@ class Imgconverter {
      * (hue wraps modulo 360), and unrecognized inputs fall back to black `[0, 0, 0]`.
      *
      * @param string $color CSS color representation.
-     * @return array{0: int|float, 1: int|float, 2: int|float} Red, green, and blue channels (`0`–`255`).
+     * @return array{0: int, 1: int, 2: int} Red, green, and blue channels (`0`–`255`).
      */
     private function cssColorToRgb($color) {
 
@@ -3284,7 +3293,7 @@ class Imgconverter {
      * Converts a 3-digit or 6-digit hexadecimal color string (with or without `#`) into `[r, g, b]`.
      *
      * @param string $hex Hexadecimal color string (`#rgb`, `rgb`, `#rrggbb`, or `rrggbb`).
-     * @return array{0: int|float, 1: int|float, 2: int|float} Red, green, and blue channel values (`0`–`255`).
+     * @return array{0: int, 1: int, 2: int} Red, green, and blue channel values (`0`–`255`).
      */
     private function hexToRgb($hex) {
 
@@ -3319,7 +3328,7 @@ class Imgconverter {
      * @param int|float|numeric-string $h Hue angle in degrees (`0`–`360`).
      * @param int|float|numeric-string $s Saturation percentage (`0`–`100`).
      * @param int|float|numeric-string $l Lightness percentage (`0`–`100`).
-     * @return array{0: float, 1: float, 2: float} Rounded RGB channel values (`0.0`–`255.0`).
+     * @return array{0: int, 1: int, 2: int} Rounded RGB channel values (`0`–`255`).
      */
     private function hslToRgb($h, $s, $l) {
 
