@@ -1,0 +1,23 @@
+{
+    "name": "pedrohrigolin/img-converter",
+    "description": "Image and PDF converter for PHP using Imagick or GD.",
+    "type": "library",
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "Pedro Rigolin"
+        }
+    ],
+    "require": {
+        "php": ">=8.0",
+        "ext-fileinfo": "*"
+    },
+    "suggest": {
+        "ext-imagick": "Required for PDF, animations and lists",
+        "ext-gd": "Alternative for basic image conversion",
+        "ext-zip": "Required for zip output"
+    },
+    "autoload": {
+        "classmap": ["Imgconverter.php"]
+    }
+}
