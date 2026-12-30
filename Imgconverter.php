@@ -1,5 +1,15 @@
 <?php
 
+namespace pedrohrigolin\ImgConverter;
+
+use GdImage;
+use Imagick;
+use ImagickException;
+use ImagickPixel;
+use InvalidArgumentException;
+use RuntimeException;
+use ZipArchive;
+
 /**
  * @license MIT
  * Copyright (c) 2024 Pedro Rigolin.
@@ -3423,7 +3433,7 @@ class Imgconverter {
      * @param string $message Human-readable error message.
      * @param string $type Short error category stored for {@see self::display_errors()}.
      * @param int $line Source line number where the failure was triggered.
-     * @return never
+     * @return void
      * @throws RuntimeException Always thrown with `$message`.
      */
     private function fail(string $message, string $type, int $line): void {
@@ -3450,4 +3460,9 @@ class Imgconverter {
 
     }    
 
+}
+
+// Keeps the global name, for CodeIgniter 3 and code that does not use namespaces
+if ( ! class_exists('Imgconverter', false) ) {
+    class_alias(Imgconverter::class, 'Imgconverter');
 }
